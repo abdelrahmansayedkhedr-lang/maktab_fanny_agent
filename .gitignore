@@ -1,0 +1,15 @@
+# Local secrets and runtime state
+.env
+**/.env
+agent_assignments.json
+**/agent_assignments.json
+
+# Python cache
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Runtime uploads/logs
+error_log.txt
+**/error_log.txt

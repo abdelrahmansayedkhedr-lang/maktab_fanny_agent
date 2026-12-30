@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maktab Fanny Studio — 12 وكيل تخصصي + Revit · موديل واحد</title>
+<style>
+  @font-face{font-family:'Cairo';src:url('/fonts/Cairo-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
+  @font-face{font-family:'Cairo';src:url('/fonts/Cairo-SemiBold.ttf') format('truetype');font-weight:600;font-display:swap}
+  @font-face{font-family:'Cairo';src:url('/fonts/Cairo-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
+  :root{
+    --bg:#F1F5F9; --surface:#FFFFFF; --surface-2:#F8FAFC;
+    --border:#E2E8F0; --border-strong:#CBD5E1;
+    --ink:#0F172A; --muted:#64748B; --subtle:#94A3B8;
+    --accent:#0E7C66; --accent-soft:#ECFDF5;
+    --blue:#0284C7; --amber:#D97706; --red:#DC2626; --green:#059669;
+  }
+  html[data-theme="blue"]{
+    --bg:#0B1E36; --surface:#102A4A; --surface-2:#0D223D;
+    --border:#1E3F6B; --border-strong:#2C558A;
+    --ink:#F1F5F9; --muted:#93C5FD; --subtle:#60A5FA;
+    --accent:#0EA5E9; --accent-soft:#0C4A6E;
+  }
+  html[data-theme="dark"]{
+    --bg:#0B0F17; --surface:#111827; --surface-2:#172033;
+    --border:#1F2937; --border-strong:#374151;
+    --ink:#F8FAFC; --muted:#94A3B8; --subtle:#64748B;
+    --accent:#10B981; --accent-soft:#064E3B;
+  }
+  .theme-dots{display:flex;align-items:center;gap:5px;margin-inline-start:6px}
+  .tdot{width:16px;height:16px;border-radius:50%;border:2px solid var(--border-strong);cursor:pointer;padding:0}
+  .tdot.white{background:#FFFFFF}
+  .tdot.blue{background:#0284C7}
+  .tdot.dark{background:#0F172A}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    font-family:'Cairo','Tahoma',sans-serif;
+    background:var(--bg); color:var(--ink);
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+  /* ===== Top Header ===== */
+  header.topbar{
+    background:var(--surface); border-bottom:1px solid var(--border);
+    padding:8px 14px; display:flex; align-items:center; justify-content:space-between;
+    gap:12px; flex-shrink:0; z-index:20;
+  }
+  .brand-wrap{display:flex;align-items:center;gap:10px;min-width:0}
+  .brand-badge{
+    width:34px;height:34px;border-radius:10px;
+    background:#0F172A;color:#fff;font-weight:700;font-size:16px;
+    display:flex;align-items:center;justify-content:center;flex-shrink:0;
+  }
+  .brand-title{font-size:13.5px;font-weight:700;letter-spacing:-0.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .brand-sub{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tabs{display:flex;gap:4px;background:var(--bg);padding:3px;border-radius:10px;border:1px solid var(--border)}
+  .tab{
+    font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;
+    border:0;background:transparent;color:var(--muted);padding:6px 11px;border-radius:7px;
+    transition:.15s;white-space:nowrap;
+  }
+  .tab:hover{color:var(--ink)}
+  .tab.active{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.08)}
+  .kpis{display:flex;gap:16px;align-items:center;flex-shrink:0}
+  .kpi{text-align:center;line-height:1.15}
+  .kpi .val{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink)}
+  .kpi .val.ok{color:var(--green)}
+  .kpi .val.err{color:var(--red)}
+  .kpi .lbl{font-size:9.5px;font-weight:700;color:var(--muted);letter-spacing:.3px}
+
+  /* ===== Workspace Layout ===== */
+  .workspace{flex:1;display:flex;min-height:0;overflow:hidden}
+  /* Circular Trade Agents Rail */
+  aside.rail{
+    width:82px;background:var(--surface);border-inline-start:1px solid var(--border);
+    display:flex;flex-direction:column;align-items:center;gap:6px;
+    padding:10px 4px;overflow-y:auto;flex-shrink:0;
+  }
+  .rail-title{font-size:9.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px}
+  .rail-sep{width:46px;height:1px;background:var(--border);margin:4px 0;flex-shrink:0}
+  .agent-node{
+    display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;
+    width:72px;padding:3px 2px;border-radius:10px;transition:.15s;position:relative;
+  }
+  .agent-node:hover{background:var(--bg)}
+  .agent-circle{
+    width:36px;height:36px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 2px 5px rgba(15,23,42,.12);border:2px solid #fff;
+    transition:transform .2s, box-shadow .2s;
+  }
+  .agent-node.active .agent-circle{
+    transform:scale(1.12);
+    box-shadow:0 0 0 3px rgba(14,124,102,.35), 0 3px 10px rgba(15,23,42,.18);
+  }
+  .agent-node.working .agent-circle{animation:pulse 1.1s infinite}
+  @keyframes pulse{
+    0%{box-shadow:0 0 0 0 rgba(217,119,6,.55)}
+    70%{box-shadow:0 0 0 8px rgba(217,119,6,0)}
+    100%{box-shadow:0 0 0 0 rgba(217,119,6,0)}
+  }
+  .status-dot{
+    position:absolute;top:2px;left:15px;width:9px;height:9px;border-radius:50%;
+    border:1.5px solid #fff;background:#CBD5E1;
+  }
+  .status-dot.done,.status-dot.connected{background:#10B981}
+  .status-dot.working{background:#F59E0B}
+  .status-dot.error{background:#EF4444}
+  .agent-code{font-size:9px;font-weight:700;color:var(--ink);line-height:1.1;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* ===== Center Column ===== */
+  .stage-col{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+  .view-panel{flex:1;display:none;flex-direction:column;min-height:0;overflow:hidden}
+  .view-panel.active{display:flex}
+
+  /* --- Floor Plan Canvas Card --- */
+  .plan-wrap{
+    flex:1;position:relative;background:#FFFFFF;
+    margin:10px 10px 0 10px;border:1px solid var(--border);border-radius:14px;
+    overflow:hidden;min-height:220px;box-shadow:0 1px 3px rgba(15,23,42,.04);
+  }
+  .plan-label{
+    position:absolute;top:12px;right:16px;z-index:5;pointer-events:none;
+  }
+  .plan-label h2{margin:0;font-size:16px;font-weight:700;color:var(--ink);letter-spacing:.3px}
+  .plan-label p{margin:2px 0 0;font-size:11px;color:var(--muted)}
+  .inset-3d{
+    position:absolute;top:10px;left:12px;width:186px;height:112px;
+    background:rgba(248,250,252,.94);border:1px solid var(--border-strong);border-radius:10px;
+    z-index:6;overflow:hidden;box-shadow:0 4px 14px rgba(15,23,42,.08);cursor:pointer;
+  }
+  .inset-3d .inset-tag{
+    position:absolute;top:4px;right:6px;font-size:9.5px;font-weight:700;color:var(--muted);
+    background:rgba(255,255,255,.88);padding:1px 5px;border-radius:4px;
+  }
+  #mini3d{width:100%;height:100%;display:block}
+  #planCanvas{width:100%;height:100%;display:block}
+
+  /* --- Replay Control Bar + Legend --- */
+  .replay-bar{
+    background:var(--surface);border:1px solid var(--border);border-radius:12px;
+    margin:8px 10px 0 10px;padding:7px 12px;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    flex-shrink:0;
+  }
+  .replay-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .btn{
+    font-family:inherit;font-size:11.5px;font-weight:700;cursor:pointer;
+    border:1px solid var(--border-strong);background:var(--surface);color:var(--ink);
+    border-radius:8px;padding:5px 10px;transition:.15s;white-space:nowrap;
+  }
+  .btn:hover{background:var(--bg)}
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn-primary:hover{background:#0A6351}
+  .btn-dark{background:#0F172A;border-color:#0F172A;color:#fff}
+  .scrubber{width:150px;accent-color:var(--accent);cursor:pointer}
+  .legend{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:10.5px;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:4px}
+  .sw{width:9px;height:9px;border-radius:2px;display:inline-block}
+  .cur-el{font-size:11px;font-weight:700;color:var(--accent);max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* --- Bottom PROJECT CHAT Dock (like video) --- */
+  .chat-dock{
+    height:230px;flex-shrink:0;margin:8px 10px 10px 10px;
+    background:var(--surface);border:1px solid var(--border);border-radius:14px;
+    display:flex;flex-direction:column;overflow:hidden;
+    box-shadow:0 1px 3px rgba(15,23,42,.04);
+  }
+  .chat-head{
+    padding:7px 12px;border-bottom:1px solid var(--border);background:var(--surface-2);
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  }
+  .chat-head b{font-size:12px;letter-spacing:.3px}
+  .chat-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  select.mini{
+    font-family:inherit;font-size:11px;font-weight:600;border:1px solid var(--border-strong);
+    border-radius:7px;padding:4px 8px;background:#fff;color:var(--ink);
+  }
+  .chat-body{flex:1;overflow-y:auto;padding:8px 12px;display:flex;flex-direction:column;gap:5px}
+  .cmsg{
+    display:flex;align-items:flex-start;gap:8px;padding:5px 9px;border-radius:8px;
+    background:var(--surface-2);border:1px solid var(--border);font-size:12px;line-height:1.5;
+  }
+  .cmsg.is-err{background:#FEF2F2;border-color:#FECACA}
+  .cmsg.is-user{background:#ECFDF5;border-color:#A7F3D0}
+  .cmsg.is-sys{background:#FFFBEB;border-color:#FDE68A;font-size:11px;color:#78350F;padding:3px 9px}
+  .cdot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex-shrink:0}
+  .croute{font-weight:700;font-size:11px;white-space:nowrap;color:var(--ink);direction:ltr;display:inline-flex;align-items:center;gap:3px}
+  .ctext{flex:1;color:#1E293B;white-space:pre-wrap;word-break:break-word}
+  .ctime{font-size:10px;color:var(--subtle);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .composer-bar{
+    border-top:1px solid var(--border);padding:7px 10px;background:#fff;
+    display:flex;gap:7px;align-items:center;
+  }
+  .composer-bar input{
+    flex:1;font-family:inherit;font-size:12.5px;border:1px solid var(--border-strong);
+    border-radius:8px;padding:6px 10px;background:var(--surface-2);color:var(--ink);
+  }
+  .composer-bar input:focus{outline:2px solid rgba(14,124,102,.25);background:#fff}
+  .mention-strip{display:flex;gap:4px;overflow-x:auto;padding:4px 10px;background:var(--surface-2);border-top:1px solid var(--border)}
+  .mchip{
+    font-size:10px;font-weight:700;border:1px solid var(--border-strong);background:#fff;
+    color:var(--ink);border-radius:999px;padding:1px 7px;cursor:pointer;white-space:nowrap;direction:ltr;
+  }
+  .mchip:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+  /* --- Facade Review Tab --- */
+  .scroll-pad{flex:1;overflow-y:auto;padding:14px}
+  .facade-card{
+    background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;
+    margin-bottom:14px;box-shadow:0 1px 3px rgba(15,23,42,.04);
+  }
+  .facade-card h2{margin:0 0 4px;font-size:16px}
+  .facade-card p{margin:0 0 12px;font-size:12px;color:var(--muted)}
+  .pass-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px}
+  .pass-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px}
+  .pass-card h3{margin:0;font-size:13.5px;color:var(--ink)}
+  .pass-card .sub{font-size:11px;color:var(--muted);margin:2px 0 10px}
+  table.ptable{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+  table.ptable th{font-size:10px;color:var(--muted);text-align:center;border-bottom:1px solid var(--border);padding:5px 4px}
+  table.ptable th:first-child,table.ptable td:first-child{text-align:right}
+  table.ptable td{padding:6px 4px;border-bottom:1px solid #F1F5F9;text-align:center;font-weight:600}
+  table.ptable tr.tot td{border-top:2px solid var(--border-strong);border-bottom:0;font-weight:700;padding-top:8px}
+  .num-ok{color:var(--green)} .num-err{color:var(--red)} .num-warn{color:var(--amber)}
+
+  /* --- 3D View Tab --- */
+  #main3d{width:100%;height:100%;display:block;cursor:grab}
+  #main3d:active{cursor:grabbing}
+
+  /* --- Connections Hub Tab --- */
+  .conn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-bottom:16px}
+  .conn-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+  .conn-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .badge{font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap}
+  .badge.on{background:#DCFCE7;color:#065F46}
+  .badge.off{background:#F1F5F9;color:#64748B}
+  .badge.stub{background:#FEF3C7;color:#92400E}
+  .field label{display:block;font-size:10.5px;font-weight:700;color:var(--muted);margin-bottom:2px}
+  .field input,.field select{
+    width:100%;font-family:inherit;font-size:12px;border:1px solid var(--border-strong);
+    border-radius:7px;padding:6px 8px;background:var(--surface-2);color:var(--ink);
+  }
+  .section-title{margin:16px 0 8px;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+  .matrix-wrap{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow-x:auto}
+  table.matrix{width:100%;border-collapse:collapse;font-size:12px}
+  table.matrix th,table.matrix td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:right;vertical-align:middle}
+  table.matrix th{background:var(--surface-2);font-size:11px;color:var(--muted)}
+  table.matrix input,table.matrix select{font-family:inherit;font-size:11.5px;border:1px solid var(--border-strong);border-radius:6px;padding:4px 6px;background:#fff}
+
+  /* Modal */
+  .modal-bg{
+    position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:100;
+    display:none;align-items:center;justify-content:center;padding:16px;
+  }
+  .modal-bg.open{display:flex}
+  .modal{background:#fff;border-radius:14px;max-width:660px;width:100%;padding:20px;box-shadow:0 20px 50px rgba(15,23,42,.25)}
+  .modal textarea{width:100%;height:260px;font-family:monospace;font-size:12px;padding:10px;border:1px solid var(--border-strong);border-radius:8px;margin:10px 0}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand-wrap">
+    <div class="brand-badge">B4</div>
+    <div style="min-width:0">
+      <div class="brand-title" id="projTitle">BUILDING 4 · 12 وكيل تخصصي + REVIT · موديل واحد</div>
+      <div class="brand-sub">محاكاة حية + شات جماعي مترابط (API / CLI / جسر Pachat / Webhook)</div>
+    </div>
+  </div>
+  <div class="tabs">
+    <button class="tab active" data-tab="plan">المسقط 2D + Replay</button>
+    <button class="tab" data-tab="facade">مراجعة الواجهات</button>
+    <button class="tab" data-tab="view3d">منظور 3D</button>
+    <button class="tab" data-tab="rft">تسليح RFT + BBS</button>
+    <button class="tab" data-tab="connections">الربط والنماذج</button>
+  </div>
+  <div class="theme-dots" title="اختر ثيم الواجهة (أبيض / أزرق / أسود)">
+    <button class="tdot white" onclick="setTheme('light')" title="أبيض"></button>
+    <button class="tdot blue" onclick="setTheme('blue')" title="أزرق (Blueprint)"></button>
+    <button class="tdot dark" onclick="setTheme('dark')" title="أسود (Dark)"></button>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="val" id="kpiElements">0</div><div class="lbl">ELEMENTS</div></div>
+    <div class="kpi"><div class="val" id="kpiMessages">0</div><div class="lbl">MESSAGES</div></div>
+    <div class="kpi"><div class="val" id="kpiPass">1</div><div class="lbl">CURRENT PASS</div></div>
+    <div class="kpi"><div class="val ok" id="kpiErrors">0</div><div class="lbl">ERRORS</div></div>
+  </div>
+</header>
+
+<div class="workspace">
+  <!-- Right Circular Agents Rail -->
+  <aside class="rail" id="agentRail">
+    <div class="rail-title">AGENTS</div>
+  </aside>
+
+  <!-- Main Column -->
+  <div class="stage-col">
+
+    <!-- TAB 1: Floor Plan Replay -->
+    <div class="view-panel active" id="tab-plan">
+      <div class="plan-wrap">
+        <div class="plan-label">
+          <h2 id="floorHeading">GROUND FLOOR</h2>
+          <p id="floorSub">Event-Log Replay · كل عنصر ورسالة بتتبني قدامك من سجل الأحداث</p>
+        </div>
+        <div class="inset-3d" title="اضغط لفتح منظور 3D الكامل" onclick="switchTab('view3d')">
+          <div class="inset-tag">3D · LIVE</div>
+          <canvas id="mini3d"></canvas>
+        </div>
+        <canvas id="planCanvas"></canvas>
+      </div>
+      <div class="replay-bar">
+        <div class="replay-controls">
+          <button class="btn btn-primary" id="playPauseBtn">⏸ إيقاف</button>
+          <button class="btn" id="restartBtn">↻ إعادة</button>
+          <button class="btn" id="stepBtn">+1</button>
+          <input type="range" class="scrubber" id="scrubber" min="0" max="100" value="0">
+          <button class="btn" id="speedBtn">×1</button>
+          <button class="btn" id="srcToggleBtn">المصدر: Building 4</button>
+          <span class="cur-el" id="curElLabel">جاهز للتشغيل…</span>
+        </div>
+        <div class="legend" id="planLegend"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: Facade Review -->
+    <div class="view-panel" id="tab-facade">
+      <div class="scroll-pad">
+        <div class="facade-card">
+          <h2>مراجعة الواجهات — 3 جولات مقارنة مع القطاعات (FACADE REVIEW)</h2>
+          <p>مقارنة تلقائية بين الواجهة الشمالية والجنوبية والشرقية والغربية والسطح عبر Passes 1 / 2 / 3.</p>
+          <svg id="facadeSvg" viewBox="0 0 1100 260" style="width:100%;height:auto;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px"></svg>
+        </div>
+        <div class="pass-grid" id="passCards"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3: Interactive 3D -->
+    <div class="view-panel" id="tab-view3d">
+      <div class="plan-wrap" style="margin-bottom:4px">
+        <div class="plan-label">
+          <h2>منظور 3D التفاعلي</h2>
+          <p>اسحب بالماوس لتدوير المبنى · مرر للتكبير/التصغير</p>
+        </div>
+        <canvas id="main3d"></canvas>
+      </div>
+      <div class="replay-bar">
+        <div class="replay-controls">
+          <button class="btn" onclick="reset3D()">إعادة الزاوية</button>
+          <label style="font-size:11px;color:var(--muted)">تكبير:</label>
+          <input type="range" id="zoom3d" min="0.5" max="2.4" step="0.05" value="1.05" class="scrubber">
+        </div>
+        <div class="legend"><span>اسحب للتدوير • المبنى يتبني من نفس عناصر Event Log</span></div>
+      </div>
+    </div>
+
+    <!-- TAB 4: RFT Structural Rebar & BBS Studio (EL RFT style) -->
+    <div class="view-panel" id="tab-rft">
+      <div class="scroll-pad">
+        <!-- Action Ribbon -->
+        <div class="facade-card" style="padding:12px 14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+            <div>
+              <h2 style="margin:0;font-size:15px">استوديو التسليح الإنشائي RFT + BBS (طراز EL RFT)</h2>
+              <p style="margin:2px 0 0;font-size:11px;color:var(--muted)">قواعد، لبشة، خوازيق، أشاير، أعمدة، حوائط، كانات داخلية، كمرات (بسيطة/مستمرة/مائلة/متغيرة)، بلاطات، هوردي، رامب + BBS + pyRevit</p>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-primary" onclick="rftPrepare()">⚡ Prepare مشروع كامل</button>
+              <button class="btn" onclick="rftAction('inner_stirrups')">+ كانات داخلية</button>
+              <button class="btn" onclick="rftAction('lap_splice',{stock_length:12,lap_factor:50})">Lap Splice & Stagger</button>
+              <button class="btn" onclick="rftAction('cancel_lap')">إلغاء الوصلات</button>
+              <button class="btn" onclick="rftAction('detailing')">Detailing (Plans/Sec)</button>
+              <button class="btn" id="rftThickBtn" onclick="toggleRftThick()">السمك: Thick</button>
+              <button class="btn" id="rftColorBtn" onclick="toggleRftColors()">الألوان: حسب القطر</button>
+              <button class="btn btn-dark" onclick="rftExportBbs()">⬇ تصدير BBS + pyRevit</button>
+              <a class="btn" id="dlBbs" href="/download/bbs" style="display:none;text-decoration:none">⬇ Excel BBS</a>
+              <a class="btn" id="dlRftPy" href="/download/rft_revit" style="display:none;text-decoration:none">⬇ pyRevit</a>
+            </div>
+          </div>
+          <!-- Summary KPIs -->
+          <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:12px">
+            <span>العناصر: <b id="rftCntEl">0</b></span>
+            <span>بنود التسليح: <b id="rftCntBars">0</b></span>
+            <span>الطول الكلي: <b id="rftTotM">0</b> م.ط</span>
+            <span>الوزن الكلي: <b id="rftTotKg">0</b> كجم (<b id="rftTotTon" style="color:var(--accent)">0</b> طن)</span>
+            <span>التكلفة التقديرية: <b id="rftCost">0</b> ج.م</span>
+            <span id="rftDiamLegend" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+          </div>
+        </div>
+
+        <!-- Data Given Form -->
+        <div class="facade-card" style="padding:12px 14px">
+          <div style="font-weight:700;font-size:12.5px;margin-bottom:8px">Data Given — إضافة عنصر إنشائي يدويًا وتسليحه فورًا</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;align-items:end">
+            <div class="field" style="grid-column:span 2"><label>نوع العنصر</label>
+              <select id="rftType">
+                <option value="isolated_footing">قاعدة منفصلة</option>
+                <option value="combined_footing">قاعدة مشتركة</option>
+                <option value="strip_footing">قاعدة شريطية</option>
+                <option value="raft">لبشة + Drop Pit</option>
+                <option value="pile">خازوق (Pile)</option>
+                <option value="column" selected>عمود + كانات داخلية</option>
+                <option value="wall">حائط قص (Shear Wall)</option>
+                <option value="simple_beam">كمرة بسيطة</option>
+                <option value="cont_beam">كمرة مستمرة</option>
+                <option value="inclined_beam">كمرة مائلة</option>
+                <option value="tapered_beam">كمرة متغيرة المقطع</option>
+                <option value="flat_slab">بلاطة فلات + Drop Panel</option>
+                <option value="hollow_block">بلاطة هوردي</option>
+                <option value="ramp">رامب / بلاطة منحنية</option>
+              </select>
+            </div>
+            <div class="field"><label>الاسم</label><input id="rftName" value="C1"></div>
+            <div class="field"><label>عرض b (م)</label><input id="rftB" type="number" step="0.05" value="0.35"></div>
+            <div class="field"><label>عمق h (م)</label><input id="rftH" type="number" step="0.05" value="0.70"></div>
+            <div class="field"><label>طول/ارتفاع L (م)</label><input id="rftL" type="number" step="0.1" value="3.4"></div>
+            <div class="field"><label>Ø رئيسي (مم)</label><input id="rftDMain" type="number" value="16"></div>
+            <div class="field"><label>Ø كانات (مم)</label><input id="rftDTie" type="number" value="8"></div>
+            <div class="field"><label>عدد الأسياخ</label><input id="rftNMain" type="number" value="10"></div>
+            <div class="field"><label>مسافة (م)</label><input id="rftSp" type="number" step="0.05" value="0.15"></div>
+            <div class="field"><label>الكمية</label><input id="rftQty" type="number" value="1"></div>
+            <div><button class="btn btn-primary" style="width:100%" onclick="rftGenerate()">+ تسليح العنصر</button></div>
+          </div>
+        </div>
+
+        <!-- Visual Rebar Cross-Section + Bending Details Canvas -->
+        <div style="display:grid;grid-template-columns:280px 1fr;gap:12px;margin-bottom:14px">
+          <div class="facade-card" style="padding:10px;max-height:300px;overflow-y:auto;margin:0">
+            <div style="font-weight:700;font-size:12px;margin-bottom:6px">العناصر المسلّحة (<span id="rftElCountSide">0</span>)</div>
+            <div id="rftElList" style="display:flex;flex-direction:column;gap:5px;font-size:11.5px"></div>
+          </div>
+          <div class="facade-card" style="padding:10px;margin:0">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <b style="font-size:12px" id="rftCanvasTitle">معاينة القطاع وتفاصيل الثني (Rebar Bending Details)</b>
+              <span style="font-size:11px;color:var(--muted)">اضغط على أي عنصر من القائمة لعرض قطاعه وتسليحه</span>
+            </div>
+            <canvas id="rftCanvas" style="width:100%;height:240px;display:block;border:1px solid var(--border);border-radius:8px;background:var(--surface-2)"></canvas>
+          </div>
+        </div>
+
+        <!-- BBS Schedule Table -->
+        <div class="matrix-wrap">
+          <table class="matrix">
+            <thead>
+              <tr>
+                <th>رقم السيخ</th><th>العنصر</th><th>الوظيفة</th><th>القطر</th>
+                <th>الشكل</th><th>العدد</th><th>طول القطع (م)</th><th>الطول الكلي (م)</th>
+                <th>الوزن (كجم)</th><th>تعديل</th>
+              </tr>
+            </thead>
+            <tbody id="rftBbsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: Connections & Models Hub -->
+    <div class="view-panel" id="tab-connections">
+      <div class="scroll-pad">
+        <div class="facade-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+            <div>
+              <h2>مركز الربط والنماذج (API · CLI · Pachat Bridge · Webhook · BIM)</h2>
+              <p style="margin:0">اربط أي نموذج أو وكيل وتقدر تخصّص لكل وكيل تخصصي موديل مستقل — الكل يتكلم مع بعض في شات واحد.</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <div class="field" style="min-width:190px">
+                <label>المزود الافتراضي للشات</label>
+                <select id="defaultProviderSel"></select>
+              </div>
+              <div class="field" style="min-width:230px">
+                <label>رابط النفق HTTPS (للوكلاء السحابيين اختياري)</label>
+                <input id="tunnelUrlInput" placeholder="https://xxxx.trycloudflare.com" dir="ltr">
+              </div>
+              <button class="btn btn-primary" style="margin-top:16px" onclick="saveGlobalSettings()">حفظ الإعدادات</button>
+            </div>
+          </div>
+          <div id="bimStatusRow" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px"></div>
+        </div>
+
+        <div class="section-title">1) مزودات الذكاء الاصطناعي (API Keys تُحفظ محليًا في <code>.env</code>)</div>
+        <div class="conn-grid" id="providersGrid"></div>
+
+        <div class="section-title">2) الوكلاء السحابيون عبر جسر Pachat (Muse / Instinct / hyv. / Cue / Manus / Grok)</div>
+        <div class="conn-grid" id="cloudGrid"></div>
+
+        <div class="section-title">3) مصفوفة ربط الوكلاء (خصّص موديل أو Webhook لكل وكيل)</div>
+        <div class="matrix-wrap">
+          <table class="matrix">
+            <thead>
+              <tr>
+                <th>الوكيل</th>
+                <th>الكود</th>
+                <th>النوع</th>
+                <th>المزود (Provider)</th>
+                <th>اسم الموديل (اختياري)</th>
+                <th>Webhook URL (اختياري)</th>
+                <th>حفظ</th>
+              </tr>
+            </thead>
+            <tbody id="matrixBody"></tbody>
+          </table>
+        </div>
+
+        <div class="section-title">4) إضافة وكيل مخصص جديد للمجموعة</div>
+        <div class="facade-card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end">
+          <div class="field"><label>معرّف إنجليزي (id)</label><input id="caId" placeholder="architect" dir="ltr"></div>
+          <div class="field"><label>الاسم الظاهر</label><input id="caLabel" placeholder="المهندس المعماري"></div>
+          <div class="field"><label>المزود</label><select id="caProvider"></select></div>
+          <div class="field"><label>الموديل</label><input id="caModel" placeholder="مثال: gpt-4o-mini" dir="ltr"></div>
+          <div class="field"><label>اللون</label><input id="caColor" type="color" value="#0D9488" style="height:34px;padding:2px"></div>
+          <div class="field"><label>الدور</label><input id="caRole" placeholder="مراجعة المساقط"></div>
+          <div><button class="btn btn-primary" onclick="addCustomAgent()">+ إضافة الوكيل</button></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Unified PROJECT CHAT Dock (shown on simulation tabs) -->
+    <div class="chat-dock" id="chatDock">
+      <div class="chat-head">
+        <div style="display:flex;align-items:center;gap:8px">
+          <b>PROJECT CHAT</b>
+          <span class="badge on" id="chatConnBadge">مترابط</span>
+        </div>
+        <div class="chat-tools">
+          <select class="mini" id="templateSel" title="طريقة تواصل الوكلاء">
+            <option value="round_table">نقاش جماعي (الكل يكلم بعض)</option>
+            <option value="leader">قائد يوزّع المهام</option>
+            <option value="sequential">تسلسلي (تسليم @)</option>
+            <option value="exec_review">منفّذ + مراجع</option>
+            <option value="mention">@mention فقط</option>
+          </select>
+          <button class="btn" id="uploadBtn">📎 رفع DXF/DWG</button>
+          <input type="file" id="fileInput" accept=".dxf,.dwg" hidden>
+          <button class="btn" id="boqBtn">حصر + مقايسة</button>
+          <select class="mini" id="exportSel">
+            <option value="">تصدير…</option>
+            <option value="model">موديل DXF</option>
+            <option value="section">سيكشن DXF</option>
+            <option value="ifc">IFC</option>
+            <option value="stl">STL</option>
+            <option value="rebar_xlsx">جدول التسليح Excel</option>
+            <option value="revit_pkg">حزمة Revit (pyRevit)</option>
+          </select>
+          <button class="btn" onclick="dispatchApp('/api/revit/build')">→ Revit</button>
+          <button class="btn" onclick="dispatchApp('/api/cad/draw')">→ CAD</button>
+          <button class="btn" onclick="dispatchApp('/api/asd/send')">→ ASD</button>
+          <a class="btn" id="dlWord" href="/download/word" style="display:none;text-decoration:none">⬇ Word</a>
+          <a class="btn" id="dlExcel" href="/download/excel" style="display:none;text-decoration:none">⬇ Excel</a>
+        </div>
+      </div>
+      <div class="chat-body" id="chatBody"></div>
+      <div class="mention-strip" id="mentionStrip"></div>
+      <form class="composer-bar" id="chatForm">
+        <input type="text" id="chatInput" placeholder="اكتب أمرك للفريق… مثلاً: راجعوا الواجهة الشمالية وحددوا التعارضات مع الأعمدة أو @walls @review" autocomplete="off">
+        <button class="btn btn-dark" type="submit">إرسال للفريق</button>
+      </form>
+    </div>
+
+  </div>
+</div>
+
+<!-- Pairing Modal -->
+<div class="modal-bg" id="pairModal">
+  <div class="modal">
+    <h2 style="margin:0 0 6px" id="pairTitle">ربط وكيل خارجي</h2>
+    <p style="margin:0;font-size:12px;color:var(--muted)">انسخ الرسالة التالية والصقها مرة واحدة داخل تطبيق الوكيل. سيتواصل مباشرة مع هذا الشات ويحتفظ بهويته وذاكرته.</p>
+    <textarea id="pairText" readonly></textarea>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      <button class="btn" onclick="$('#pairModal').classList.remove('open')">إغلاق</button>
+      <button class="btn btn-primary" onclick="copyPair()">نسخ الرسالة</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const KIND_COLOR = {
+  wall:'#334155', slab:'#FDE68A', room:'#FEF3C7', column:'#0F172A',
+  curtain:'#0284C7', stair:'#2563EB', door:'#16A34A', window:'#0284C7',
+  plumb:'#059669', hvac:'#EA580C', elec:'#CA8A04', furn:'#9333EA',
+  facade:'#0891B2', grid:'#94A3B8', dim:'#64748B', text:'#475569', other:'#64748B'
+};
+const KIND_AR = {
+  wall:'حوائط', curtain:'زجاج', column:'أعمدة', slab:'بلاطات', stair:'سلالم',
+  door:'أبواب', plumb:'سباكة', hvac:'تكييف', elec:'كهرباء', furn:'أثاث', facade:'واجهات'
+};
+
+let ROSTER = [];
+let SIM = null;
+let SIM_IDX = 0;
+let SIM_PLAYING = true;
+let SIM_SPEED = 1;
+let SIM_TIMER = null;
+let SIM_SOURCE = 'showcase';
+let SIM_CHAT_EMITTED = new Set();
+let LIVE_SEEN_IDS = new Set();
+let LAST_MSG_ID = 0;
+let ACTIVE_AGENT = null;
+let TOTAL_MSGS = 0;
+
+let ROT = {x: -0.78, z: 0.55, zoom: 1.05, dragging: false, lx: 0, ly: 0};
+
+function agentInfo(id){
+  return ROSTER.find(a => a.id === id) || {id, code: String(id||'').toUpperCase().slice(0,6), label: id, color:'#64748B'};
+}
+
+/* ================= Tabs ================= */
+function setTheme(t){
+  if(t === 'light') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', t);
+  try{ localStorage.setItem('mf_theme', t); }catch(e){}
+  drawAllViews();
+  if(RFT_STATE) drawRftCanvas();
+}
+try{ const _st = localStorage.getItem('mf_theme'); if(_st && _st !== 'light') document.documentElement.setAttribute('data-theme', _st); }catch(e){}
+
+function switchTab(name){
+  $$('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  $$('.view-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+  $('#chatDock').style.display = (name === 'connections') ? 'none' : 'flex';
+  if(name === 'plan') setTimeout(fitCanvases, 30);
+  if(name === 'view3d') setTimeout(drawMain3D, 30);
+  if(name === 'facade') renderFacade();
+  if(name === 'rft') loadRftState();
+  if(name === 'connections') loadConnections();
+}
+$$('.tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+/* ================= Agents Rail ================= */
+function renderRail(){
+  const rail = $('#agentRail');
+  const groups = [
+    {key:'trade', title:'TRADES'},
+    {key:'bim',   title:'BIM'},
+    {key:'core',  title:'CORE'},
+    {key:'cloud', title:'CLOUD'},
+    {key:'cli',   title:'CLI'},
+    {key:'custom',title:'CUSTOM'},
+  ];
+  let html = `<div class="rail-title">AGENTS</div>`;
+  for(const g of groups){
+    const items = ROSTER.filter(a => (a.group || 'custom') === g.key);
+    if(!items.length) continue;
+    html += `<div class="rail-sep"></div>`;
+    for(const a of items){
+      const st = a.bridge_status || a.status || 'idle';
+      const activeCls = ACTIVE_AGENT === a.id ? 'active' : '';
+      const workCls = st === 'working' ? 'working' : '';
+      html += `
+        <div class="agent-node ${activeCls} ${workCls}" title="${esc(a.label)} — ${esc(a.role||'')}\nاضغط لذكر @${esc(a.id)}" onclick="insertMention('${esc(a.id)}')">
+          <span class="status-dot ${esc(st)}"></span>
+          <div class="agent-circle" style="background:${esc(a.color||'#334155')}">${esc((a.code||a.id).slice(0,4))}</div>
+          <div class="agent-code">${esc(a.code || a.id)}</div>
+        </div>`;
+    }
+  }
+  rail.innerHTML = html;
+
+  // Quick @mention chips
+  const quick = ROSTER.slice(0, 18);
+  $('#mentionStrip').innerHTML = quick.map(a =>
+    `<button type="button" class="mchip" onclick="insertMention('${esc(a.id)}')">@${esc(a.id)}</button>`
+  ).join('');
+}
+
+function insertMention(id){
+  const inp = $('#chatInput');
+  inp.value = (inp.value ? inp.value.trim() + ' ' : '') + '@' + id + ' ';
+  inp.focus();
+}
+
+/* ================= Unified PROJECT CHAT ================= */
+function appendChatMessage(fromId, toId, text, ts, opts={}){
+  const box = $('#chatBody');
+  const div = document.createElement('div');
+  div.className = 'cmsg ' + (opts.isErr ? 'is-err' : (fromId === 'user' ? 'is-user' : (fromId === 'system' ? 'is-sys' : '')));
+  if(fromId === 'system'){
+    div.innerHTML = `<span class="ctext">${esc(text)}</span><span class="ctime">${esc(ts||'')}</span>`;
+  } else {
+    const f = agentInfo(fromId);
+    const t = toId ? agentInfo(toId) : null;
+    const fCol = fromId === 'user' ? '#0E7C66' : (f.color || '#334155');
+    const route = t ? `${esc(f.code || fromId)} → ${esc(t.code || toId)}` : esc(f.code || fromId);
+    div.innerHTML = `
+      <span class="cdot" style="background:${esc(fCol)}"></span>
+      <span class="croute">${route}</span>
+      <span class="ctext">${esc(text)}</span>
+      <span class="ctime">${esc(ts || '')}</span>`;
+  }
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  TOTAL_MSGS++;
+  $('#kpiMessages').textContent = TOTAL_MSGS;
+}
+
+/* ================= Simulation Loader & Replay Engine ================= */
+async function loadSim(source='showcase'){
+  SIM_SOURCE = source;
+  try{
+    const r = await fetch('/api/sim/events?source=' + encodeURIComponent(source));
+    const d = await r.json();
+    if(!d.ok) return;
+    SIM = d;
+    $('#projTitle').textContent = d.title;
+    $('#floorHeading').textContent = d.floor || 'GROUND FLOOR';
+    $('#scrubber').max = Math.max(0, d.elements.length);
+    $('#srcToggleBtn').textContent = 'المصدر: ' + (source === 'showcase' ? 'Building 4' : 'لوحة DXF');
+    renderLegend();
+    renderFacade();
+    restartSim();
+  }catch(e){}
+}
+
+function renderLegend(){
+  if(!SIM) return;
+  const counts = {};
+  for(const e of SIM.elements) counts[e.kind] = (counts[e.kind]||0) + 1;
+  const keys = Object.keys(KIND_AR).filter(k => counts[k]);
+  $('#planLegend').innerHTML = keys.map(k =>
+    `<span><i class="sw" style="background:${KIND_COLOR[k]||'#64748B'}"></i>${KIND_AR[k]} (${counts[k]})</span>`
+  ).join('');
+}
+
+function restartSim(){
+  if(SIM_TIMER) clearInterval(SIM_TIMER);
+  SIM_IDX = 0;
+  SIM_CHAT_EMITTED = new Set();
+  SIM_PLAYING = true;
+  $('#playPauseBtn').textContent = '⏸ إيقاف';
+  $('#kpiElements').textContent = '0';
+  $('#kpiPass').textContent = '1';
+  $('#kpiErrors').textContent = '0';
+  $('#kpiErrors').className = 'val ok';
+  startSimLoop();
+}
+
+function startSimLoop(){
+  if(SIM_TIMER) clearInterval(SIM_TIMER);
+  SIM_TIMER = setInterval(() => {
+    if(!SIM || !SIM_PLAYING) return;
+    const stepCount = SIM_SPEED;
+    for(let i = 0; i < stepCount; i++){
+      if(SIM_IDX >= SIM.elements.length){
+        SIM_PLAYING = false;
+        $('#playPauseBtn').textContent = '▶ إعادة';
+        ACTIVE_AGENT = null;
+        renderRail();
+        drawAllViews();
+        break;
+      }
+      advanceOne();
+    }
+  }, 110);
+}
+
+function advanceOne(){
+  if(!SIM || SIM_IDX >= SIM.elements.length) return;
+  const el = SIM.elements[SIM_IDX];
+  ACTIVE_AGENT = el.agent;
+  // Emit linked chat event if any
+  for(const ce of (SIM.chat_events || [])){
+    if(ce.at_idx === SIM_IDX && !SIM_CHAT_EMITTED.has(ce.at_idx)){
+      SIM_CHAT_EMITTED.add(ce.at_idx);
+      const t = new Date().toTimeString().slice(0,8);
+      appendChatMessage(ce.from, ce.to, `[#${ce.element_id}] ${ce.text}`, t, {isErr: ce.is_err});
+    }
+  }
+  SIM_IDX++;
+  $('#scrubber').value = SIM_IDX;
+  $('#kpiElements').textContent = SIM_IDX;
+  $('#kpiPass').textContent = el.pass || 1;
+  if(el.is_err){
+    const curE = parseInt($('#kpiErrors').textContent||'0',10) + 1;
+    $('#kpiErrors').textContent = curE;
+    $('#kpiErrors').className = 'val err';
+  }
+  $('#curElLabel').textContent = `#${el.id} — ${el.label || el.kind} (${agentInfo(el.agent).code})`;
+  renderRail();
+  drawAllViews();
+}
+
+function drawAllViews(){
+  drawPlan();
+  drawMini3D();
+  if($('#tab-view3d').classList.contains('active')) drawMain3D();
+}
+
+/* ================= 2D Architectural Plan Canvas ================= */
+function fitCanvases(){
+  const dpr = window.devicePixelRatio || 1;
+  for(const id of ['planCanvas', 'mini3d', 'main3d']){
+    const cv = document.getElementById(id);
+    if(!cv) continue;
+    const r = cv.getBoundingClientRect();
+    if(r.width > 10 && r.height > 10){
+      cv.width = Math.round(r.width * dpr);
+      cv.height = Math.round(r.height * dpr);
+    }
+  }
+  drawAllViews();
+}
+
+function drawPlan(){
+  const cv = $('#planCanvas');
+  if(!cv || !SIM) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const dpr = window.devicePixelRatio || 1;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle architectural drafting grid
+  ctx.strokeStyle = '#F1F5F9';
+  ctx.lineWidth = 1;
+  const gs = 28 * dpr;
+  for(let x=0; x<W; x+=gs){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for(let y=0; y<H; y+=gs){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+
+  const [x0, y0, x1, y1] = SIM.extents || [0, 0, 100, 50];
+  const dw = Math.max(x1 - x0, 1), dh = Math.max(y1 - y0, 1);
+  const pad = 26 * dpr;
+  const sc = Math.min((W - pad * 2) / dw, (H - pad * 2) / dh);
+  const ox = (W - dw * sc) / 2, oy = (H - dh * sc) / 2;
+  const X = v => ox + (v - x0) * sc;
+  const Y = v => oy + (dh - (v - y0)) * sc;
+
+  const list = SIM.elements.slice(0, SIM_IDX);
+
+  // Layer 1: Slabs / Rooms / Furniture fills
+  for(const el of list){
+    if(el.kind === 'slab' || el.kind === 'room' || el.kind === 'furn'){
+      if(!el.pts || el.pts.length < 3) continue;
+      ctx.beginPath();
+      ctx.moveTo(X(el.pts[0][0]), Y(el.pts[0][1]));
+      for(let i=1; i<el.pts.length; i++) ctx.lineTo(X(el.pts[i][0]), Y(el.pts[i][1]));
+      ctx.closePath();
+      ctx.fillStyle = el.fill || KIND_COLOR[el.kind] || '#FEF3C7';
+      ctx.fill();
+      ctx.strokeStyle = el.stroke || '#94A3B8';
+      ctx.lineWidth = Math.max(1, (el.kind === 'slab' ? 1.5 : 0.9) * dpr);
+      ctx.stroke();
+      if(el.kind === 'room' && el.label){
+        const cx = el.pts.reduce((s,p)=>s+p[0],0)/el.pts.length;
+        const cy = el.pts.reduce((s,p)=>s+p[1],0)/el.pts.length;
+        ctx.fillStyle = '#475569';
+        ctx.font = `700 ${Math.max(8, Math.round(0.85 * sc))}px Cairo, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(el.label, X(cx), Y(cy));
+      }
+    }
+  }
+
+  // Layer 2: Structural lines, walls, curtain walls, stairs, HVAC, facade
+  for(const el of list){
+    if(el.pts && el.pts.length === 2){
+      const [a, b] = el.pts;
+      ctx.beginPath();
+      ctx.moveTo(X(a[0]), Y(a[1]));
+      ctx.lineTo(X(b[0]), Y(b[1]));
+      ctx.lineCap = 'square';
+      ctx.strokeStyle = el.stroke || KIND_COLOR[el.kind] || '#334155';
+      ctx.lineWidth = Math.max(1.4 * dpr, (el.thick || 0.22) * sc);
+      ctx.stroke();
+    }
+  }
+
+  // Layer 3: Columns, doors with swing arcs, plumbing, electrical
+  for(const el of list){
+    if(el.pts && el.pts.length === 1){
+      const [px, py] = el.pts[0];
+      const cx = X(px), cy = Y(py);
+      if(el.kind === 'column'){
+        const s = Math.max(5 * dpr, (el.thick || 0.55) * sc);
+        ctx.fillStyle = el.is_err ? '#DC2626' : '#0F172A';
+        ctx.fillRect(cx - s/2, cy - s/2, s, s);
+      } else if(el.kind === 'door'){
+        const rad = Math.max(7 * dpr, (el.radius || 1.2) * sc);
+        const a0 = -((el.ang || 0) * Math.PI / 180);
+        ctx.strokeStyle = '#16A34A';
+        ctx.lineWidth = 1.6 * dpr;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, a0, a0 + Math.PI / 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(a0) * rad, cy + Math.sin(a0) * rad);
+        ctx.stroke();
+      } else if(el.kind === 'plumb' || el.kind === 'elec'){
+        const r = Math.max(4 * dpr, 0.42 * sc);
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = el.fill || KIND_COLOR[el.kind];
+        ctx.fill();
+        ctx.strokeStyle = el.stroke || '#0F172A';
+        ctx.lineWidth = 1.2 * dpr;
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Layer 4: Floating Trade Pills (like the video)
+  const pct = SIM.elements.length ? (SIM_IDX / SIM.elements.length) : 0;
+  for(const pill of (SIM.pills || [])){
+    if(pct < pill.at_pct) continue;
+    const px = X(pill.x), py = Y(pill.y);
+    ctx.font = `700 ${9.5 * dpr}px Cairo, sans-serif`;
+    const tw = ctx.measureText(pill.text).width + 14 * dpr;
+    const th = 16 * dpr;
+    ctx.fillStyle = pill.color;
+    ctx.beginPath();
+    ctx.roundRect(px - tw/2, py - th/2, tw, th, th/2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pill.text, px, py + 0.5);
+  }
+
+  // Animated drawing cursor on active element
+  if(SIM_IDX > 0 && SIM_IDX < SIM.elements.length){
+    const cur = SIM.elements[SIM_IDX - 1];
+    if(cur.pts && cur.pts.length){
+      const p = cur.pts[cur.pts.length - 1];
+      const cx = X(p[0]), cy = Y(p[1]);
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, 10 * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(245,158,11,.25)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, 4.5 * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = '#F59E0B'; ctx.fill();
+      ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+/* ================= 3D Isometric Projection ================= */
+function render3DCanvas(cv, isMini=false){
+  if(!cv || !SIM) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = isMini ? '#F8FAFC' : '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+
+  const [x0, y0, x1, y1] = SIM.extents || [0,0,100,50];
+  const cxm = (x0+x1)/2, cym = (y0+y1)/2;
+  const dw = Math.max(x1-x0, 1), dh = Math.max(y1-y0, 1);
+  const sc = Math.min(W/dw, H/dh) * (isMini ? 0.68 : 0.65 * ROT.zoom);
+
+  const cz = Math.cos(isMini ? 0.52 : ROT.z), sz = Math.sin(isMini ? 0.52 : ROT.z);
+  const cx = Math.cos(isMini ? -0.82 : ROT.x), sx = Math.sin(isMini ? -0.82 : ROT.x);
+  const P = (x, y, z) => {
+    const dx = x - cxm, dy = y - cym;
+    const x1p = dx*cz - dy*sz, y1p = dx*sz + dy*cz;
+    const y2p = y1p*cx - z*sx;
+    return [W/2 + x1p*sc, H/2 - y2p*sc];
+  };
+
+  const list = SIM.elements.slice(0, SIM_IDX);
+  for(const el of list){
+    const z0 = el.z0 || 0, z1 = el.z1 || 3.2;
+    if(el.kind === 'slab' || el.kind === 'room'){
+      if(el.pts.length < 3) continue;
+      ctx.beginPath();
+      const p0 = P(el.pts[0][0], el.pts[0][1], z0);
+      ctx.moveTo(p0[0], p0[1]);
+      for(let i=1; i<el.pts.length; i++){
+        const pi = P(el.pts[i][0], el.pts[i][1], z0);
+        ctx.lineTo(pi[0], pi[1]);
+      }
+      ctx.closePath();
+      ctx.fillStyle = el.kind === 'slab' ? '#E2E8F0' : (el.fill || '#FEF3C7');
+      ctx.globalAlpha = 0.72;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    } else if(el.pts.length === 2){
+      const [a, b] = el.pts;
+      const p1 = P(a[0],a[1],z0), p2 = P(b[0],b[1],z0), p3 = P(b[0],b[1],z1), p4 = P(a[0],a[1],z1);
+      ctx.beginPath();
+      ctx.moveTo(p1[0],p1[1]); ctx.lineTo(p2[0],p2[1]); ctx.lineTo(p3[0],p3[1]); ctx.lineTo(p4[0],p4[1]); ctx.closePath();
+      ctx.fillStyle = el.kind === 'curtain' ? 'rgba(2,132,199,.38)' : (el.kind === 'hvac' ? 'rgba(234,88,12,.55)' : 'rgba(51,65,85,.32)');
+      ctx.fill();
+      ctx.strokeStyle = el.stroke || KIND_COLOR[el.kind] || '#334155';
+      ctx.lineWidth = isMini ? 0.8 : 1.3;
+      ctx.stroke();
+    } else if(el.pts.length === 1 && el.kind === 'column'){
+      const p = el.pts[0];
+      const a = P(p[0],p[1],0), b = P(p[0],p[1],z1);
+      ctx.strokeStyle = '#0F172A'; ctx.lineWidth = isMini ? 1.5 : 3;
+      ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
+    }
+  }
+}
+function drawMini3D(){ render3DCanvas($('#mini3d'), true); }
+function drawMain3D(){ render3DCanvas($('#main3d'), false); }
+function reset3D(){ ROT.x=-0.78; ROT.z=0.55; ROT.zoom=1.05; $('#zoom3d').value=1.05; drawMain3D(); }
+
+const m3d = $('#main3d');
+m3d.addEventListener('pointerdown', e => { ROT.dragging=true; ROT.lx=e.clientX; ROT.ly=e.clientY; });
+window.addEventListener('pointerup', () => ROT.dragging=false);
+window.addEventListener('pointermove', e => {
+  if(!ROT.dragging) return;
+  ROT.z += (e.clientX - ROT.lx) * 0.01;
+  ROT.x += (e.clientY - ROT.ly) * 0.01;
+  ROT.lx = e.clientX; ROT.ly = e.clientY;
+  drawMain3D();
+});
+$('#zoom3d').addEventListener('input', e => { ROT.zoom = parseFloat(e.target.value); drawMain3D(); });
+
+/* ================= Facade Review Tab (SVG Elevation + Pass 1/2/3) ================= */
+function renderFacade(){
+  const svg = $('#facadeSvg');
+  if(!svg) return;
+  // Architectural elevation inspired by Building 4
+  let s = `
+    <rect x="0" y="218" width="1100" height="42" fill="#E2E8F0"/>
+    <rect x="60" y="68" width="180" height="150" fill="#1E293B"/>
+    <rect x="240" y="54" width="320" height="164" fill="#1E3A5F"/>
+    <polygon points="240,54 310,54 275,218 240,218" fill="#B48A4E"/>
+    <rect x="560" y="62" width="320" height="156" fill="#0F294A"/>
+    <rect x="880" y="72" width="160" height="146" fill="#E8E4D9"/>
+    <rect x="60" y="56" width="980" height="14" fill="#334155"/>
+  `;
+  // Left recessed window louvers
+  for(let i=0;i<7;i++) s += `<rect x="${76+i*22}" y="94" width="12" height="114" fill="#CBD5E1"/>`;
+  // Center glass curtain wall bays
+  for(let i=0;i<14;i++) s += `<rect x="${578+i*21}" y="118" width="13" height="90" fill="#BAE6FD" opacity="0.9"/>`;
+  // Right limestone diagonal fins
+  for(let i=0;i<6;i++) s += `<polygon points="${896+i*22},72 ${906+i*22},72 ${916+i*22},218 ${906+i*22},218" fill="#FFFFFF"/>`;
+  // Door portal
+  s += `<rect x="440" y="156" width="60" height="62" fill="#BAE6FD" stroke="#B48A4E" stroke-width="3"/>`;
+  s += `<rect x="710" y="160" width="44" height="58" fill="#334155"/>`;
+  s += `<text x="550" y="34" text-anchor="middle" font-family="Cairo" font-size="14" font-weight="700" fill="#0F172A">SOUTH / WEST ELEVATION — 157 عنصر واجهة في الموديل</text>`;
+  svg.innerHTML = s;
+
+  const passes = (SIM && SIM.facade_passes) || [];
+  $('#passCards').innerHTML = passes.map(p => `
+    <div class="pass-card">
+      <h3>PASS ${p.pass} · ${esc(p.build)}</h3>
+      <div class="sub">${esc(p.subtitle)}</div>
+      <table class="ptable">
+        <thead><tr><th>الواجهة</th><th>متطابق</th><th>مفقود</th><th>زيادة</th></tr></thead>
+        <tbody>
+          ${p.rows.map(r => `<tr>
+            <td>${esc(r.face)}</td>
+            <td class="num-ok">${r.matches}</td>
+            <td class="${r.misses?'num-err':''}">${r.misses}</td>
+            <td class="${r.extras?'num-warn':''}">${r.extras}</td>
+          </tr>`).join('')}
+          <tr class="tot">
+            <td>الإجمالي</td>
+            <td class="num-ok">${p.totals.matches}</td>
+            <td class="${p.totals.misses?'num-err':''}">${p.totals.misses}</td>
+            <td class="${p.totals.extras?'num-warn':''}">${p.totals.extras}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  `).join('');
+}
+
+/* ================= Connections Hub ================= */
+async function loadConnections(){
+  const r = await fetch('/api/config/connections');
+  const d = await r.json();
+  if(!d.ok) return;
+
+  const opts = d.providers.map(p =>
+    `<option value="${esc(p.id)}">${esc(p.label)} ${p.available ? '✓' : ''}</option>`
+  ).join('');
+  $('#defaultProviderSel').innerHTML = opts;
+  $('#defaultProviderSel').value = d.default_provider || 'stub';
+  $('#caProvider').innerHTML = opts;
+  $('#tunnelUrlInput').value = d.tunnel_url || '';
+
+  // Providers cards
+  $('#providersGrid').innerHTML = d.providers.map(p => `
+    <div class="conn-card">
+      <div class="conn-head">
+        <b>${esc(p.label)}</b>
+        <span class="badge ${p.is_stub ? 'stub' : (p.available ? 'on' : 'off')}">${p.is_stub ? 'تجريبي' : (p.available ? 'جاهز ✓' : 'غير مضبوط')}</span>
+      </div>
+      <div style="font-size:11px;color:var(--muted)">${esc(p.note)}</div>
+      ${p.key_env ? `<div class="field"><label>API Key (${esc(p.key_env)})</label><input type="password" id="pk-${p.id}" placeholder="${p.has_key ? 'محفوظ: ' + esc(p.key_masked) : 'الصق المفتاح هنا'}" dir="ltr"></div>` : ''}
+      ${p.model_env ? `<div class="field"><label>Model (${esc(p.model_env)})</label><input id="pm-${p.id}" value="${esc(p.model||'')}" dir="ltr"></div>` : ''}
+      ${p.base_env ? `<div class="field"><label>Base URL (${esc(p.base_env)})</label><input id="pb-${p.id}" value="${esc(p.base_url||'')}" dir="ltr"></div>` : ''}
+      <div style="display:flex;gap:6px;margin-top:4px">
+        ${p.id !== 'stub' ? `<button class="btn btn-primary" onclick='saveProvider(${JSON.stringify(p)})'>حفظ</button>` : ''}
+        <button class="btn" onclick="testProv('${p.id}')">اختبار الاتصال</button>
+      </div>
+      <div id="ptest-${p.id}" style="font-size:11px;color:var(--muted)"></div>
+    </div>
+  `).join('');
+
+  // Cloud Pachat bridge cards
+  const cloud = d.roster.filter(a => a.kind === 'cloud_only');
+  $('#cloudGrid').innerHTML = cloud.map(a => {
+    const bs = a.bridge_status || 'not_paired';
+    return `
+      <div class="conn-card">
+        <div class="conn-head">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="agent-circle" style="width:28px;height:28px;font-size:9px;background:${esc(a.color||'#334155')}">${esc(a.code.slice(0,4))}</span>
+            <b>${esc(a.label)}</b>
+          </div>
+          <span class="badge ${bs==='connected'?'on':'off'}">${bs==='connected'?'متصل ✓':'في انتظار الربط'}</span>
+        </div>
+        <div style="font-size:11px;color:var(--muted)">${esc(a.role)}</div>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-primary" onclick="pairAgent('${esc(a.id)}','${esc(a.label)}')">🔗 ربط عبر جسر Pachat</button>
+        </div>
+      </div>`;
+  }).join('');
+
+  // Per-agent matrix
+  $('#matrixBody').innerHTML = d.roster.filter(a => a.kind !== 'cli').map(a => `
+    <tr>
+      <td><b>${esc(a.label)}</b></td>
+      <td dir="ltr"><code>${esc(a.code || a.id)}</code></td>
+      <td><span class="badge off">${esc(a.kind)}</span></td>
+      <td>
+        <select id="ap-${a.id}">
+          <option value="">(الافتراضي)</option>
+          ${d.providers.map(p => `<option value="${esc(p.id)}" ${(a.provider||'')===p.id?'selected':''}>${esc(p.label)}</option>`).join('')}
+        </select>
+      </td>
+      <td><input id="am-${a.id}" value="${esc(a.model||'')}" placeholder="افتراضي المزود" dir="ltr" style="width:150px"></td>
+      <td><input id="aw-${a.id}" value="${esc(a.webhook_url||'')}" placeholder="https://..." dir="ltr" style="width:180px"></td>
+      <td><button class="btn btn-primary" onclick="assignAgent('${esc(a.id)}')">حفظ</button></td>
+    </tr>
+  `).join('');
+
+  // CLI + BIM status chips
+  const cliChips = d.cli.map(c => `<span class="badge ${c.installed?'on':'off'}">${esc(c.label)}: ${c.installed?'مثبت ✓':'غير مثبت'}</span>`).join('');
+  $('#bimStatusRow').innerHTML = cliChips;
+  refreshAppStatus();
+}
+
+async function saveGlobalSettings(){
+  const body = {
+    default_provider: $('#defaultProviderSel').value,
+    tunnel_url: $('#tunnelUrlInput').value.trim(),
+  };
+  await fetch('/api/config/save', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  alert('تم حفظ الإعدادات العامة بنجاح ✓');
+  loadConnections();
+}
+
+async function saveProvider(p){
+  const env = {};
+  if(p.key_env){ const v = $(`#pk-${p.id}`).value.trim(); if(v) env[p.key_env] = v; }
+  if(p.model_env){ const v = $(`#pm-${p.id}`).value.trim(); if(v) env[p.model_env] = v; }
+  if(p.base_env){ const v = $(`#pb-${p.id}`).value.trim(); if(v) env[p.base_env] = v; }
+  await fetch('/api/config/save', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({env})});
+  loadConnections();
+}
+
+async function testProv(pid){
+  const el = $(`#ptest-${pid}`);
+  el.textContent = 'جاري الاختبار…';
+  const mdl = $(`#pm-${pid}`) ? $(`#pm-${pid}`).value.trim() : '';
+  const r = await fetch('/api/config/test', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({provider:pid, model:mdl})});
+  const d = await r.json();
+  el.style.color = d.ok ? '#059669' : '#DC2626';
+  el.textContent = d.ok ? `متصل ✓ (${d.latency_ms} ms) — ${d.reply}` : `فشل: ${d.error}`;
+}
+
+async function assignAgent(aid){
+  await fetch('/api/config/assign', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      agent_id: aid,
+      provider: $(`#ap-${aid}`).value,
+      model: $(`#am-${aid}`).value.trim(),
+      webhook_url: $(`#aw-${aid}`).value.trim(),
+    })
+  });
+  alert(`تم تحديث ربط @${aid} ✓`);
+}
+
+async function addCustomAgent(){
+  const body = {
+    id: $('#caId').value.trim(),
+    label: $('#caLabel').value.trim(),
+    provider: $('#caProvider').value,
+    model: $('#caModel').value.trim(),
+    color: $('#caColor').value,
+    role: $('#caRole').value.trim(),
+  };
+  const r = await fetch('/api/config/custom_agent', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const d = await r.json();
+  if(!d.ok){ alert(d.error || 'خطأ'); return; }
+  $('#caId').value = ''; $('#caLabel').value = ''; $('#caModel').value = ''; $('#caRole').value = '';
+  loadConnections();
+  pollRoster();
+}
+
+async function pairAgent(agentId, label){
+  const r = await fetch('/api/pair', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({agent_id:agentId, label})});
+  const d = await r.json();
+  if(!d.ok){ alert(d.error || 'خطأ'); return; }
+  $('#pairTitle').textContent = `ربط ${label} عبر جسر Pachat`;
+  $('#pairText').value = `كود الربط: ${d.code}\nعنوان الجسر: ${d.base_url}\n\n--- رسالة الإعداد (عربي) ---\n${d.message_ar}\n\n--- English Setup ---\n${d.message_en}`;
+  $('#pairModal').classList.add('open');
+}
+function copyPair(){
+  $('#pairText').select();
+  navigator.clipboard?.writeText($('#pairText').value);
+  document.execCommand('copy');
+  alert('تم نسخ رسالة الإعداد ✓');
+}
+
+async function refreshAppStatus(){
+  try{
+    const [rv, cad, asd] = await Promise.all([
+      fetch('/api/revit/status',{method:'POST'}).then(r=>r.json()),
+      fetch('/api/cad/status',{method:'POST'}).then(r=>r.json()),
+      fetch('/api/asd/status',{method:'POST'}).then(r=>r.json()),
+    ]);
+    const st = d => (d && d.status && d.status.state) || 'not_detected';
+    const row = $('#bimStatusRow');
+    if(row && !row.dataset.hasBim){
+      row.dataset.hasBim = '1';
+      const mk = (n,s) => `<span class="badge ${s==='connected'?'on':'off'}">${n}: ${s==='connected'?'متصل ✓':'غير متصل'}</span>`;
+      row.innerHTML += mk('Revit', st(rv)) + mk('AutoCAD', st(cad)) + mk('ASD', st(asd));
+    }
+  }catch(e){}
+}
+
+/* ================= RFT Studio (EL RFT style) ================= */
+let RFT_STATE = null;
+let RFT_SELECTED = null;
+let RFT_THICK = true;
+let RFT_COLORS = true;
+
+async function loadRftState(){
+  try{
+    const r = await fetch('/api/rft/state');
+    RFT_STATE = await r.json();
+    if(!RFT_SELECTED && RFT_STATE.elements.length) RFT_SELECTED = RFT_STATE.elements[0].id;
+    renderRft();
+  }catch(e){}
+}
+async function rftPrepare(){
+  const r = await fetch('/api/rft/prepare', {method:'POST'});
+  RFT_STATE = await r.json();
+  RFT_SELECTED = RFT_STATE.elements[0] ? RFT_STATE.elements[0].id : null;
+  renderRft();
+  pollState();
+}
+async function rftGenerate(){
+  const body = {
+    type: $('#rftType').value,
+    name: $('#rftName').value.trim() || 'Element',
+    b: parseFloat($('#rftB').value)||0.35,
+    h: parseFloat($('#rftH').value)||0.7,
+    length: parseFloat($('#rftL').value)||3.4,
+    d_main: parseInt($('#rftDMain').value,10)||16,
+    d_tie: parseInt($('#rftDTie').value,10)||8,
+    n_main: parseInt($('#rftNMain').value,10)||8,
+    spacing: parseFloat($('#rftSp').value)||0.15,
+    qty: parseInt($('#rftQty').value,10)||1,
+    dowels: true, inner_stirrups: true, drop_panel: true, openings: 1,
+  };
+  const r = await fetch('/api/rft/generate', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const d = await r.json();
+  if(d.ok){ RFT_STATE = d.state; RFT_SELECTED = d.created.element.id; renderRft(); pollState(); }
+}
+async function rftAction(op, extra={}){
+  const r = await fetch('/api/rft/action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({op, ...extra})});
+  const d = await r.json();
+  if(!d.ok){ alert(d.error || 'خطأ'); return; }
+  RFT_STATE = d.state;
+  if(RFT_SELECTED && !RFT_STATE.elements.some(e=>e.id===RFT_SELECTED)) RFT_SELECTED = RFT_STATE.elements[0]?.id || null;
+  renderRft();
+  pollState();
+}
+async function rftExportBbs(){
+  const r = await fetch('/api/rft/export_bbs', {method:'POST'});
+  const d = await r.json();
+  if(d.ok){
+    $('#dlBbs').style.display = 'inline-block';
+    $('#dlRftPy').style.display = 'inline-block';
+    pollState();
+  }
+}
+function toggleRftThick(){
+  RFT_THICK = !RFT_THICK;
+  $('#rftThickBtn').textContent = 'السمك: ' + (RFT_THICK ? 'Thick' : 'Thin');
+  drawRftCanvas();
+}
+function toggleRftColors(){
+  RFT_COLORS = !RFT_COLORS;
+  $('#rftColorBtn').textContent = 'الألوان: ' + (RFT_COLORS ? 'حسب القطر' : 'موحد');
+  drawRftCanvas(); renderRft();
+}
+function rftSplit(barId){
+  const ml = prompt('أقصى طول للقطعة (بالمتر):', '6.0');
+  if(!ml) return;
+  rftAction('split', {bar_id: barId, max_len: parseFloat(ml)||6.0});
+}
+
+function renderRft(){
+  if(!RFT_STATE) return;
+  const s = RFT_STATE.summary;
+  $('#rftCntEl').textContent = RFT_STATE.elements.length;
+  $('#rftElCountSide').textContent = RFT_STATE.elements.length;
+  $('#rftCntBars').textContent = RFT_STATE.bars.length;
+  $('#rftTotM').textContent = s.total_len_m;
+  $('#rftTotKg').textContent = s.total_kg;
+  $('#rftTotTon').textContent = s.total_ton;
+  $('#rftCost').textContent = Number(s.estimated_cost_egp||0).toLocaleString();
+  $('#rftDiamLegend').innerHTML = (s.by_diameter||[]).map(d =>
+    `<span class="badge" style="background:${d.color};color:#fff">Ø${d.diameter}: ${d.weight_kg} كجم</span>`
+  ).join('');
+
+  $('#rftElList').innerHTML = RFT_STATE.elements.map(e => `
+    <div style="padding:6px 8px;border:1px solid ${RFT_SELECTED===e.id?'var(--accent)':'var(--border)'};border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:${RFT_SELECTED===e.id?'var(--accent-soft)':'var(--surface-2)'}" onclick="RFT_SELECTED='${esc(e.id)}';renderRft()">
+      <div><b>${esc(e.name)}</b><div style="font-size:10px;color:var(--muted)">${e.b}×${e.h}×${e.length}م • Ø${e.d_main}</div></div>
+      <button class="btn" style="padding:2px 6px;font-size:10px" onclick="event.stopPropagation();rftAction('delete_element',{element_id:'${esc(e.id)}'})">×</button>
+    </div>`).join('') || '<div style="color:var(--muted);padding:8px">اضغط «⚡ Prepare مشروع كامل» أو أضف عنصرًا أعلاه.</div>';
+
+  $('#rftBbsBody').innerHTML = RFT_STATE.bars.map(b => `
+    <tr>
+      <td dir="ltr"><code>${esc(b.id)}</code></td>
+      <td>${esc(b.host_name)}</td>
+      <td>${esc(b.role)}</td>
+      <td><span class="badge" style="background:${RFT_COLORS?b.color:'#334155'};color:#fff">Ø${b.diameter}</span></td>
+      <td dir="ltr">${esc(b.shape)}</td>
+      <td>${b.count}</td>
+      <td>${b.cut_len_m}</td>
+      <td>${b.total_len_m}</td>
+      <td><b>${b.weight_kg}</b></td>
+      <td style="white-space:nowrap">
+        <button class="btn" style="padding:2px 6px;font-size:10px" onclick="rftSplit('${esc(b.id)}')">Split</button>
+        <button class="btn" style="padding:2px 6px;font-size:10px" onclick="rftAction('add_extra',{host_id:'${esc(b.host_id)}',position:'top',d_mm:${b.diameter},count:2,length_m:2.4})">+علوي</button>
+      </td>
+    </tr>`).join('');
+
+  drawRftCanvas();
+}
+
+function drawRftCanvas(){
+  const cv = $('#rftCanvas');
+  if(!cv || !RFT_STATE) return;
+  const r = cv.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.max(300, Math.round(r.width * dpr));
+  cv.height = Math.max(180, Math.round(r.height * dpr));
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0,0,W,H);
+
+  const el = RFT_STATE.elements.find(e => e.id === RFT_SELECTED);
+  if(!el){
+    ctx.fillStyle = '#94A3B8'; ctx.font = `700 ${13*dpr}px Cairo, sans-serif`; ctx.textAlign='center';
+    ctx.fillText('اضغط «⚡ Prepare مشروع كامل» لعرض التسليح وتفاصيل الثني', W/2, H/2);
+    return;
+  }
+  $('#rftCanvasTitle').textContent = `قطاع وتفاصيل ثني: ${el.name} — ${el.type_label}`;
+  const bars = RFT_STATE.bars.filter(b => b.host_id === el.id);
+  const colOf = d => RFT_COLORS ? (RFT_STATE.diam_colors[d] || '#0EA5E9') : '#334155';
+  const lw = (base) => (RFT_THICK ? base : base * 0.45) * dpr;
+
+  // Left half: Concrete Cross-Section + Stirrups + Longitudinal Rebars
+  const sx = W * 0.25, sy = H * 0.5;
+  const rw = Math.min(W * 0.34, 180 * dpr), rh = Math.min(H * 0.66, 150 * dpr);
+  const ratio = Math.max(0.45, Math.min(2.0, el.b / Math.max(el.h, 0.1)));
+  const bw = ratio >= 1 ? rw : rw * ratio;
+  const bh = ratio >= 1 ? rh / ratio : rh;
+
+  ctx.strokeStyle = '#64748B'; ctx.fillStyle = 'rgba(148,163,184,0.12)'; ctx.lineWidth = 2 * dpr;
+  if(el.type === 'pile'){
+    const rad = Math.min(bw, bh) * 0.55;
+    ctx.beginPath(); ctx.arc(sx, sy, rad, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = colOf(el.d_tie); ctx.lineWidth = lw(2.4);
+    ctx.beginPath(); ctx.arc(sx, sy, rad*0.8, 0, Math.PI*2); ctx.stroke();
+    const n = Math.min(16, Math.max(6, el.n_main));
+    for(let i=0;i<n;i++){
+      const a = (i/n)*Math.PI*2;
+      ctx.fillStyle = colOf(el.d_main);
+      ctx.beginPath(); ctx.arc(sx + Math.cos(a)*rad*0.76, sy + Math.sin(a)*rad*0.76, lw(4), 0, Math.PI*2); ctx.fill();
+    }
+  } else {
+    ctx.fillRect(sx - bw/2, sy - bh/2, bw, bh);
+    ctx.strokeRect(sx - bw/2, sy - bh/2, bw, bh);
+    const pad = 12 * dpr;
+    ctx.strokeStyle = colOf(el.d_tie); ctx.lineWidth = lw(2.5);
+    ctx.strokeRect(sx - bw/2 + pad, sy - bh/2 + pad, bw - pad*2, bh - pad*2);
+    if(el.inner_stirrups){
+      ctx.setLineDash([5*dpr, 4*dpr]);
+      ctx.beginPath(); ctx.moveTo(sx, sy - bh/2 + pad); ctx.lineTo(sx, sy + bh/2 - pad); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Longitudinal bars dots
+    const nx = Math.max(2, Math.min(6, Math.ceil(el.n_main/2)));
+    ctx.fillStyle = colOf(el.d_main);
+    for(let i=0;i<nx;i++){
+      const bx = (sx - bw/2 + pad + 4*dpr) + (i/Math.max(1,nx-1)) * (bw - pad*2 - 8*dpr);
+      ctx.beginPath(); ctx.arc(bx, sy - bh/2 + pad + 4*dpr, lw(4.2), 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(bx, sy + bh/2 - pad - 4*dpr, lw(4.2), 0, Math.PI*2); ctx.fill();
+    }
+  }
+  ctx.fillStyle = '#64748B'; ctx.font = `700 ${10*dpr}px Cairo, sans-serif`; ctx.textAlign='center';
+  ctx.fillText(`القطاع: ${el.b}×${el.h} م`, sx, H - 12*dpr);
+
+  // Right half: Rebar Bending Details
+  const rx = W * 0.56;
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#475569'; ctx.font = `700 ${11*dpr}px Cairo, sans-serif`;
+  ctx.fillText('تفاصيل وأشكال الثني (Bending Details):', W - 18*dpr, 24*dpr);
+  bars.slice(0, 4).forEach((b, idx) => {
+    const yy = 54*dpr + idx * 46*dpr;
+    ctx.strokeStyle = colOf(b.diameter); ctx.lineWidth = lw(2.6);
+    ctx.beginPath();
+    if(b.shape === 'L'){
+      ctx.moveTo(rx, yy - 14*dpr); ctx.lineTo(rx, yy + 6*dpr); ctx.lineTo(rx + 120*dpr, yy + 6*dpr);
+    } else if(b.shape === 'U'){
+      ctx.moveTo(rx, yy - 12*dpr); ctx.lineTo(rx, yy + 8*dpr); ctx.lineTo(rx + 120*dpr, yy + 8*dpr); ctx.lineTo(rx + 120*dpr, yy - 12*dpr);
+    } else if(b.shape === 'stirrup' || b.shape === 'inner_stirrup'){
+      ctx.strokeRect(rx + 20*dpr, yy - 12*dpr, 56*dpr, 24*dpr);
+    } else if(b.shape === 'spiral'){
+      for(let k=0;k<5;k++) ctx.arc(rx + 18*dpr + k*20*dpr, yy, 9*dpr, 0, Math.PI*2);
+    } else if(b.shape === 'cranked'){
+      ctx.moveTo(rx, yy + 8*dpr); ctx.lineTo(rx + 35*dpr, yy + 8*dpr); ctx.lineTo(rx + 75*dpr, yy - 10*dpr); ctx.lineTo(rx + 120*dpr, yy - 10*dpr);
+    } else {
+      ctx.moveTo(rx, yy); ctx.lineTo(rx + 120*dpr, yy);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#0F172A'; ctx.font = `700 ${10*dpr}px Cairo, sans-serif`; ctx.textAlign = 'right';
+    ctx.fillText(`${b.id} • Ø${b.diameter} × ${b.count} • طول=${b.cut_len_m}م (${b.weight_kg} كجم)`, W - 18*dpr, yy + 2*dpr);
+  });
+}
+
+/* ================= Controls & Server Polling ================= */
+$('#playPauseBtn').addEventListener('click', () => {
+  if(SIM && SIM_IDX >= SIM.elements.length){ restartSim(); return; }
+  SIM_PLAYING = !SIM_PLAYING;
+  $('#playPauseBtn').textContent = SIM_PLAYING ? '⏸ إيقاف' : '▶ تشغيل';
+});
+$('#restartBtn').addEventListener('click', restartSim);
+$('#stepBtn').addEventListener('click', () => { SIM_PLAYING = false; $('#playPauseBtn').textContent = '▶ تشغيل'; advanceOne(); });
+$('#speedBtn').addEventListener('click', () => {
+  SIM_SPEED = SIM_SPEED >= 5 ? 1 : SIM_SPEED + 1;
+  $('#speedBtn').textContent = '×' + SIM_SPEED;
+});
+$('#scrubber').addEventListener('input', e => {
+  SIM_PLAYING = false;
+  $('#playPauseBtn').textContent = '▶ تشغيل';
+  SIM_IDX = parseInt(e.target.value, 10) || 0;
+  $('#kpiElements').textContent = SIM_IDX;
+  drawAllViews();
+});
+$('#srcToggleBtn').addEventListener('click', () => {
+  loadSim(SIM_SOURCE === 'showcase' ? 'dxf' : 'showcase');
+});
+
+$('#chatForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const text = $('#chatInput').value.trim();
+  if(!text) return;
+  $('#chatInput').value = '';
+  await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, template: $('#templateSel').value})});
+  pollState();
+});
+$('#templateSel').addEventListener('change', e => {
+  fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:'__template__:'+e.target.value, template:e.target.value})});
+});
+$('#uploadBtn').addEventListener('click', () => $('#fileInput').click());
+$('#fileInput').addEventListener('change', async e => {
+  const f = e.target.files[0]; if(!f) return;
+  const buf = new Uint8Array(await f.arrayBuffer());
+  let bin = ''; for(let i=0; i<buf.length; i+=0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i+0x8000));
+  const r = await fetch('/api/upload', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:f.name, data_base64:btoa(bin)})});
+  const d = await r.json();
+  if(d.ok){
+    await fetch('/api/runfile', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({path:d.path})});
+    setTimeout(() => loadSim('dxf'), 1200);
+  }
+});
+$('#boqBtn').addEventListener('click', async () => {
+  await fetch('/api/demo', {method:'POST'});
+  setTimeout(() => loadSim('dxf'), 1200);
+});
+$('#exportSel').addEventListener('change', async e => {
+  if(!e.target.value) return;
+  await fetch('/api/export', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({kind:e.target.value})});
+  e.target.value = '';
+});
+async function dispatchApp(url){
+  await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+}
+
+async function pollRoster(){
+  try{
+    const r = await fetch('/api/roster');
+    const d = await r.json();
+    ROSTER = d.roster || [];
+    if(d.template) $('#templateSel').value = d.template;
+    renderRail();
+  }catch(e){}
+}
+async function pollState(){
+  try{
+    const r = await fetch('/api/state');
+    const d = await r.json();
+    for(const m of (d.messages || [])){
+      if(m.id > LAST_MSG_ID && !LIVE_SEEN_IDS.has(m.id)){
+        LIVE_SEEN_IDS.add(m.id);
+        LAST_MSG_ID = m.id;
+        appendChatMessage(m.agent, m.to_agent, m.text, m.ts, {isErr: m.kind === 'error'});
+      }
+    }
+    if(d.outputs && d.outputs.word) $('#dlWord').style.display = 'inline-block';
+    if(d.outputs && d.outputs.excel) $('#dlExcel').style.display = 'inline-block';
+  }catch(e){}
+}
+
+window.addEventListener('resize', fitCanvases);
+(async () => {
+  await pollRoster();
+  fitCanvases();
+  await loadSim('showcase');
+  pollState();
+  setInterval(pollState, 1600);
+  setInterval(pollRoster, 4000);
+})();
+</script>
+</body>
+</html>

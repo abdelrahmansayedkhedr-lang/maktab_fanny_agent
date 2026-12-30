@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>MaktabFannyBridge</AssemblyName>
+    <RootNamespace>MaktabFannyBridge</RootNamespace>
+    <OutputType>Library</OutputType>
+    <UseWindowsForms>false</UseWindowsForms>
+  </PropertyGroup>
+  <!-- عدّل المسار حسب نسخة Revit عندك: مثال Revit 2025 -->
+  <ItemGroup>
+    <Reference Include="RevitAPI">
+      <HintPath>C:\Program Files\Autodesk\Revit 2025\RevitAPI.dll</HintPath>
+    </Reference>
+    <Reference Include="RevitAPIUI">
+      <HintPath>C:\Program Files\Autodesk\Revit 2025\RevitAPIUI.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+</Project>

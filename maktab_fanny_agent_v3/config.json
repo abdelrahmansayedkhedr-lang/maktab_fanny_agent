@@ -1,0 +1,45 @@
+{
+  "wall_height": 3.0,
+  "wall_thickness": 0.2,
+  "door_area": 1.89,
+  "window_area": 1.8,
+  "paint_sides": 2,
+  "column_section": [0.3, 0.6],
+  "slab_thickness": 0.25,
+  "default_level": "Level 1",
+  "materials": {
+    "wall": "طوب أحمر + مونة",
+    "column": "خرسانة مسلحة C30",
+    "slab": "خرسانة مسلحة C30",
+    "stair": "خرسانة مسلحة",
+    "door": "خشب طبيعي",
+    "window": "ألوميتال + زجاج"
+  },
+  "rebar_rules": {
+    "column": {
+      "longitudinal": {"count": 4, "diameter": 16, "shape": "مستقيم بطول الدور + وصلة"},
+      "ties": {"diameter": 8, "spacing": 0.2, "shape": "كانة مغلقة 135°"}
+    },
+    "slab": {
+      "main": {"diameter": 12, "spacing": 0.2, "shape": "مستقيم + خطاف"},
+      "distribution": {"diameter": 10, "spacing": 0.25, "shape": "مستقيم"}
+    },
+    "stair": {
+      "main": {"diameter": 12, "spacing": 0.2, "shape": "L بثنية علوية"},
+      "distribution": {"diameter": 10, "spacing": 0.25, "shape": "مستقيم"}
+    }
+  },
+  "ollama": {
+    "enabled": false,
+    "url": "http://127.0.0.1:11434",
+    "model": "qwen2.5:7b"
+  },
+  "rates": {
+    "خرسانة أعمدة (م3)": 4500,
+    "حوائط مباني (م2 صافي)": 650,
+    "دهانات حوائط (م2)": 180,
+    "سقف خرسانة (م2)": 1200,
+    "أبواب (عدد)": 3500,
+    "نوافذ (م2)": 4200
+  }
+}

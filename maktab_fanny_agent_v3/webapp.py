@@ -1,0 +1,1003 @@
+# -*- coding: utf-8 -*-
+"""
+مساحة عمل الويب المحلية — وكيل المكتب الفني (v3)
+سيرفر Python stdlib فقط على 127.0.0.1 — بيفتح في متصفحك، عربي RTL سليم، خط Cairo.
+كل عمل الوكلاء ظاهر خطوة بخطوة في الشات (thinking / tool / result) — مفيش شغل صامت.
+
+التشغيل:  python webapp.py [--port 8765] [--no-browser]
+"""
+import argparse, json, mimetypes, os, re, sys, threading, time, urllib.parse, webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATIC_DIR = os.path.join(HERE, "static")
+FONTS_DIR = os.path.join(HERE, "fonts")
+OUT_DIR = os.path.join(HERE, "output")
+UPLOAD_DIR = os.path.join(HERE, "uploads")
+
+# ---------------- الحالة المشتركة ----------------
+STATE = {
+    "messages": [],          # {id, agent, to_agent, kind, text, ts, element_id, pass_num}
+    "status": {},            # agent_id -> idle|working|done|error
+    "seq": 0,
+    "lock": threading.Lock(),
+    "template": "round_table",
+    "last_outputs": None,    # مسارات آخر تقرير
+    "metrics": {"elements": 0, "pass": 1, "errors": 0},
+}
+
+
+def _next_id():
+    STATE["seq"] += 1
+    return STATE["seq"]
+
+
+def emit(agent, kind, text, to_agent=None, element_id=None, pass_num=None):
+    with STATE["lock"]:
+        msg = {
+            "id": _next_id(),
+            "agent": agent,
+            "to_agent": to_agent or "",
+            "kind": kind,
+            "text": text,
+            "ts": time.strftime("%H:%M:%S"),
+            "element_id": element_id or "",
+            "pass_num": pass_num,
+        }
+        STATE["messages"].append(msg)
+        if kind in ("thinking", "tool"):
+            STATE["status"][agent] = "working"
+        if pass_num:
+            STATE["metrics"]["pass"] = max(STATE["metrics"].get("pass", 1), pass_num)
+        if kind == "error":
+            STATE["metrics"]["errors"] = STATE["metrics"].get("errors", 0) + 1
+
+
+def set_status(agent, st):
+    with STATE["lock"]:
+        STATE["status"][agent] = st
+
+
+def _apply_assignments(roster):
+    """يدمج تخصيصات المستخدم (المزود/الموديل/الويب هوك) مع قائمة الوكلاء."""
+    try:
+        from core.providers import load_assignments
+        data = load_assignments()
+        overrides = data.get("agents") or {}
+        for a in roster:
+            ov = overrides.get(a["id"])
+            if ov:
+                if ov.get("provider"):
+                    a["provider"] = ov["provider"]
+                if ov.get("model") is not None:
+                    a["model"] = ov["model"]
+                if ov.get("webhook_url") is not None:
+                    a["webhook_url"] = ov["webhook_url"]
+                if ov.get("role"):
+                    a["role"] = ov["role"]
+        for c in (data.get("custom_agents") or []):
+            roster.append({
+                "id": c["id"],
+                "label": c.get("label", c["id"]),
+                "code": c.get("code", c["id"][:6].upper()),
+                "kind": c.get("kind", "provider"),
+                "group": "custom",
+                "color": c.get("color", "#0D9488"),
+                "provider": c.get("provider", "stub"),
+                "model": c.get("model", ""),
+                "webhook_url": c.get("webhook_url", ""),
+                "role": c.get("role", "وكيل مخصص"),
+            })
+    except Exception:
+        pass
+    return roster
+
+
+# ---------------- الوكلاء الافتراضيون ----------------
+def default_roster():
+    """قائمة الوكلاء الكاملة: 12 وكيل تخصصي (طراز Building 4) + BIM + Core AI + CLI + Pachat Cloud + Custom."""
+    from core.local_agents import detect_cli_agents, CLOUD_ONLY
+    roster = [
+        # --- النواة القيادية ---
+        {"id": "planner",    "code": "LEAD",    "label": "المشرف العام",          "group": "core",  "color": "#0F172A", "kind": "provider", "provider": "stub", "model": "", "role": "يقود الفريق ويوزع المهام ويتابع كل تسليم"},
+        {"id": "survey",     "code": "SURVEY",  "label": "حصر الكميات",           "group": "core",  "color": "#0E7C66", "kind": "tool",     "provider": None,   "model": "", "role": "حصر كميات اللوحات DXF/DWG واستخراج المقايسة"},
+        {"id": "review",     "code": "REVIEW",  "label": "المراجع الهندسي",       "group": "core",  "color": "#DC2626", "kind": "provider", "provider": "stub", "model": "", "role": "مراجعة التعارضات وجودة الموديل (Pass 1/2/3)"},
+        {"id": "pricing",    "code": "PRICING", "label": "التسعير والمقايسة",     "group": "core",  "color": "#B45309", "kind": "tool",     "provider": None,   "model": "", "role": "تسعير المقايسة وحساب التكلفة الإجمالية"},
+        # --- 11+ وكيل تخصصي (طراز الفيديو) ---
+        {"id": "walls",      "code": "WALLS",   "label": "الحوائط",               "group": "trade", "color": "#334155", "kind": "tool",     "provider": None,   "model": "", "role": "بناء الحوائط الداخلية والخارجية وحساب أطوالها"},
+        {"id": "structure",  "code": "STRUCT",  "label": "الإنشائي والأعمدة",     "group": "trade", "color": "#475569", "kind": "tool",     "provider": None,   "model": "", "role": "الأعمدة والكمرات والبلاطات الإنشائية"},
+        {"id": "curtain",    "code": "CURTAIN", "label": "الزجاج (Curtain)",      "group": "trade", "color": "#0284C7", "kind": "tool",     "provider": None,   "model": "", "role": "الواجهات الزجاجية والقطاعات الألمنيوم"},
+        {"id": "floors",     "code": "FLOORS",  "label": "الأرضيات والغرف",       "group": "trade", "color": "#D97706", "kind": "tool",     "provider": None,   "model": "", "role": "تحديد الفراغات والبلاطات والتشطيبات الأرضية"},
+        {"id": "stairs",     "code": "STAIRS",  "label": "السلالم",               "group": "trade", "color": "#2563EB", "kind": "tool",     "provider": None,   "model": "", "role": "السلالم والدرجات والدرابزين"},
+        {"id": "openings",   "code": "DOORS",   "label": "الأبواب والشبابيك",     "group": "trade", "color": "#7C3AED", "kind": "tool",     "provider": None,   "model": "", "role": "توزيع الأبواب والشبابيك وأقواس الفتح"},
+        {"id": "facade",     "code": "FACADE",  "label": "الواجهات",              "group": "trade", "color": "#0891B2", "kind": "provider", "provider": "stub", "model": "", "role": "تصميم ومراجعة الواجهات والكسوات"},
+        {"id": "plumb",      "code": "PLUMB",   "label": "السباكة",               "group": "trade", "color": "#059669", "kind": "tool",     "provider": None,   "model": "", "role": "تمديدات المياه والصرف ووحدات السباكة"},
+        {"id": "hvac",       "code": "HVAC",    "label": "التكييف",               "group": "trade", "color": "#EA580C", "kind": "tool",     "provider": None,   "model": "", "role": "مسارات دكت التكييف والتهوية"},
+        {"id": "elec",       "code": "ELEC",    "label": "الكهرباء",              "group": "trade", "color": "#CA8A04", "kind": "tool",     "provider": None,   "model": "", "role": "وحدات الإنارة واللوحات الكهربائية"},
+        {"id": "furn",       "code": "FURN",    "label": "الأثاث والفرش",         "group": "trade", "color": "#9333EA", "kind": "tool",     "provider": None,   "model": "", "role": "توزيع الأثاث وتجهيز القاعات والمكاتب"},
+        # --- وكلاء برامج BIM ---
+        {"id": "revit",      "code": "REVIT",   "label": "Revit (الموديل)",       "group": "bim",   "color": "#DC2626", "kind": "tool",     "provider": None,   "model": "", "role": "المشرف على الموديل الموحد داخل Revit API"},
+        {"id": "cad",        "code": "CAD",     "label": "AutoCAD",               "group": "bim",   "color": "#B91C1C", "kind": "tool",     "provider": None,   "model": "", "role": "رسم الموديل في AutoCAD عبر COM API أو DXF"},
+        {"id": "asd",        "code": "ASD",     "label": "ASD تسليح",             "group": "bim",   "color": "#991B1B", "kind": "tool",     "provider": None,   "model": "", "role": "تفاصيل التسليح الإنشائي في ASD"},
+    ]
+    for a in detect_cli_agents():
+        roster.append({
+            "id": a["id"], "code": a["cmd"].upper(), "label": a["label"] + " (CLI)",
+            "group": "cli", "color": "#374151", "kind": "cli",
+            "provider": None, "model": "", "installed": a["installed"],
+            "role": a["note"] + ("" if a["installed"] else " — غير مثبت على الجهاز"),
+        })
+    cloud_colors = {
+        "muse": "#4F46E5", "instinct": "#111827", "hyv": "#059669",
+        "cue": "#0284C7", "manus": "#EA580C", "grok_ext": "#1F2937",
+    }
+    for cid, label, note in CLOUD_ONLY:
+        roster.append({
+            "id": cid, "code": label.replace(".", "").upper()[:6], "label": label,
+            "group": "cloud", "color": cloud_colors.get(cid, "#64748B"),
+            "kind": "cloud_only", "provider": None, "model": "", "role": note,
+        })
+    return _apply_assignments(roster)
+
+
+def agent_label(agent_id):
+    for a in default_roster():
+        if a["id"] == agent_id:
+            return a["label"]
+    return agent_id
+
+
+# ---------------- أداة المكتب الفني (الأيدي) ----------------
+def run_office_tool(file_path, emit_agent="survey"):
+    """يشغّل خط الحصر الكامل على ملف DXF/DWG مع بث الخطوات للشات. يرجع ctx."""
+    from core.boq import load_config
+    from main import run_pipeline
+    emit(emit_agent, "tool", f"بدء حصر اللوحة: {os.path.basename(file_path)}")
+    cfg = load_config(os.path.join(HERE, "config.json"))
+    ctx = run_pipeline(file_path, OUT_DIR, cfg)
+    for ln in ctx["log"]:
+        emit(emit_agent, "tool", ln)
+    meta = ctx["meta"]
+    summary = (f"الحصر اكتمل: طول حوائط {meta['wall_len']} م، مباني صافي {dict((n, q) for n, q, u in ctx['items']).get('حوائط مباني (م2 صافي)', '?')} م2، "
+               f"{meta['n_doors']} باب، {meta['n_windows']} نافذة، {meta['n_columns']} عمود. "
+               f"إجمالي المقايسة: {ctx['total']} ج.م")
+    if ctx.get("stair_items"):
+        s = "؛ ".join(f"{n}: {q} {u}" for n, q, u in ctx["stair_items"])
+        summary += f"\nحصر السلالم: {s}"
+    emit(emit_agent, "result", summary)
+    STATE["last_outputs"] = {"word": ctx["word_path"], "excel": ctx["excel_path"]}
+    return ctx
+
+
+def ask_provider(agent, text, context=""):
+    """يسأل مزود نموذج (Gemini/OpenRouter/OpenAI/Claude/Grok/DeepSeek/Groq/FreeLLM/Ollama/Stub) باسم وكيل معين."""
+    from core.providers import build_providers, load_assignments
+    assign = load_assignments()
+    prov_id = agent.get("provider") or assign.get("default_provider") or "stub"
+    model_override = agent.get("model") or None
+    provs = build_providers()
+    prov = provs.get(prov_id)
+    if prov is None or not prov.available():
+        # لو المزود المختار مش جاهز، نوضح للمستخدم بصراحة ونستخدم Stub مؤقتًا لتجنب تعطل الشات
+        stub = provs["stub"]
+        raise RuntimeError(
+            f"المزود '{prov_id}' غير مضبوط بعد (أدخل مفتاح API من تبويب «الربط والنماذج» أو اختر Stub للاختبار)."
+        )
+    system = (
+        f"أنت «{agent['label']}» ({agent.get('code', agent['id'])}) داخل فريق مكتب فني هندسي متعدد الوكلاء.\n"
+        f"تخصصك: {agent.get('role', '')}\n"
+        "قواعد الفريق:\n"
+        "- اقرأ كلام زملائك في سياق المحادثة وابنِ عليه ولا تكرر ما قيل.\n"
+        "- لو احتجت مراجعة أو تسليم لوكيل آخر اذكره بـ @معرف (مثل @revit أو @walls أو @review).\n"
+        "- رد بالعربية الواضحة والمختصرة والعملية."
+    )
+    messages = []
+    if context:
+        messages.append({"role": "user", "content": "سياق المحادثة والمشروع الحالي:\n" + context})
+    messages.append({"role": "user", "content": text})
+    return prov.chat(messages, system=system, model_override=model_override), prov
+
+
+def _recent_transcript(limit=12):
+    with STATE["lock"]:
+        msgs = STATE["messages"][-limit:]
+    lines = []
+    for m in msgs:
+        if m["kind"] in ("result", "user"):
+            arrow = f" -> {m['to_agent']}" if m.get("to_agent") else ""
+            lines.append(f"[{m['agent']}{arrow}]: {m['text'][:350]}")
+    return "\n".join(lines)
+
+
+# ---------------- معالجة رسائل الشات ----------------
+def process_message(text, template):
+    """ينفّذ دورة المجموعة حسب القالب ويبث كل خطوة للشات بـ FROM -> TO."""
+    from core.group_modes import pick_agents
+    roster = default_roster()
+    ids = [a["id"] for a in roster if a["kind"] in ("provider", "tool", "cli") or a.get("webhook_url")]
+    all_ids = [a["id"] for a in roster]
+    mentioned = []
+    for a in roster:
+        if ("@" + a["id"]) in text or ("@" + a.get("code", "").lower()) in text.lower():
+            if a["id"] not in mentioned:
+                mentioned.append(a["id"])
+    for m in re.findall(r"@([\w\-]+)", text):
+        low_m = m.lower()
+        for a in roster:
+            if (a["id"].lower() == low_m or a.get("code", "").lower() == low_m) and a["id"] not in mentioned:
+                mentioned.append(a["id"])
+
+    emit("system", "system", f"نمط التنسيق: {template} • جاري توجيه الرسالة للفريق…")
+    chosen = pick_agents(text, template, ids, mentioned)
+
+    # @mentions للوكلاء الخارجيين (Muse/Instinct/hyv./Cue/Manus/Grok) عبر الجسر أو Webhook
+    try:
+        from core import bridge as _bridge
+        from core.local_agents import call_webhook_agent
+        for a in roster:
+            if a["kind"] == "cloud_only" and (a["id"] in mentioned or template == "round_table"):
+                if a.get("webhook_url"):
+                    emit(a["id"], "thinking", "إرسال عبر Webhook…", to_agent="planner")
+                    try:
+                        reply = call_webhook_agent(a["webhook_url"], {"agent": a["id"], "text": text, "context": _recent_transcript()})
+                        emit(a["id"], "result", reply[:3000], to_agent="user")
+                        set_status(a["id"], "done")
+                    except Exception as we:
+                        emit(a["id"], "error", f"Webhook فشل: {we}", to_agent="user")
+                        set_status(a["id"], "error")
+                    continue
+                if a["id"] in mentioned:
+                    with _bridge.LOCK:
+                        codes = [c for c, p in _bridge.PAIRINGS.items() if p["agent_id"] == a["id"]]
+                    if codes:
+                        _bridge.queue_message(codes[0], text, sender="user")
+                        emit("planner", "system",
+                             f"وصلت الرسالة إلى صندوق جسر @{a['id']} ({a['label']}) — سيرد فور قراءتها.",
+                             to_agent=a["id"])
+                    else:
+                        emit(a["id"], "system",
+                             f"غير مربوط بعد. افتح تبويب «الربط والنماذج» واضغط «ربط عبر جسر Pachat» بجانب {a['label']}.")
+    except Exception:
+        pass
+
+    if not chosen:
+        if not any(m in all_ids for m in mentioned):
+            emit("system", "system", "لم يُنده على أي وكيل. في وضع @mention اكتب @اسم_الوكيل (مثل @walls أو @planner أو @survey).")
+        return
+
+    # في وضع tool فقط لو طلب المستخدم صراحة تشغيل الحصر
+    run_boq_intent = any(k in text.lower() for k in ("احصر", "حصر", "مقايس", "survey", "boq", "شغّل", "تشغيل"))
+
+    for idx, aid in enumerate(chosen):
+        agent = next(a for a in roster if a["id"] == aid)
+        label = agent["label"]
+        prev_id = chosen[idx - 1] if idx > 0 else "user"
+        next_id = chosen[idx + 1] if idx + 1 < len(chosen) else "user"
+        if idx > 0:
+            emit(prev_id, "tool", f"تسليم المهمة لـ @{aid} ({label})", to_agent=aid)
+        set_status(aid, "working")
+        transcript = _recent_transcript()
+        try:
+            # لو للوكيل Webhook مخصص نستخدمه أولًا
+            if agent.get("webhook_url"):
+                from core.local_agents import call_webhook_agent
+                out = call_webhook_agent(agent["webhook_url"], {"agent": aid, "text": text, "context": transcript})
+                emit(aid, "result", out[:3000], to_agent=next_id)
+                set_status(aid, "done")
+            elif agent["kind"] == "tool" and aid == "survey" and run_boq_intent:
+                files = _recent_cad_files()
+                if not files:
+                    emit(aid, "result", "لا توجد لوحة DXF/DWG مرفوعة بعد. ارفع لوحة أو اضغط «تشغيل لوحة تجريبية».", to_agent=next_id)
+                else:
+                    run_office_tool(files[-1], emit_agent=aid)
+                set_status(aid, "done")
+            elif agent["kind"] == "cli":
+                if not agent.get("installed"):
+                    emit(aid, "error", f"{label}: غير مثبت على هذا الجهاز (claude/codex غير موجود في PATH).", to_agent=next_id)
+                    set_status(aid, "error")
+                else:
+                    emit(aid, "thinking", f"استدعاء {label} محليًا…", to_agent=next_id)
+                    from core.local_agents import run_cli_agent
+                    out = run_cli_agent(aid, text + ("\n\nسياق الفريق:\n" + transcript if transcript else ""))
+                    emit(aid, "result", out[:4000], to_agent=next_id)
+                    set_status(aid, "done")
+            else:
+                # أي وكيل (provider أو tool في وضع نقاش) يستخدم الموديل المخصص له أو الافتراضي
+                emit(aid, "thinking", f"جاري التحليل والرد ({agent.get('provider') or 'stub'})…", to_agent=next_id)
+                out, prov = ask_provider(agent, text, context=transcript)
+                tag = " [Stub]" if getattr(prov, "is_stub", False) else f" [{prov.name}]"
+                emit(aid, "result", out + tag, to_agent=next_id)
+                set_status(aid, "done")
+        except Exception as e:
+            emit(aid, "error", f"خطأ: {e}", to_agent=next_id)
+            set_status(aid, "error")
+
+
+def _recent_cad_files():
+    out = []
+    for d in (UPLOAD_DIR, HERE):
+        if os.path.isdir(d):
+            for f in sorted(os.listdir(d)):
+                if f.lower().endswith((".dxf", ".dwg")):
+                    out.append(os.path.join(d, f))
+    return out
+
+
+# ---------------- HTTP ----------------
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass  # كتم سجل الكونسول المزعج
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8"):
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, obj, code=200):
+        self._send(code, json.dumps(obj, ensure_ascii=False))
+
+    def do_GET(self):
+        path = urllib.parse.urlparse(self.path).path
+        # --- جسر الربط (Pachat model): صندوق الوارد للوكيل الخارجي ---
+        m = re.match(r"^/bridge/([^/]+)/inbox$", path)
+        if m:
+            from core.bridge import poll_inbox, get_pairing
+            code = m.group(1)
+            msgs = poll_inbox(code)
+            if msgs is None:
+                self._json({"ok": False, "error": "كود ربط غير صالح أو منتهٍ"}, 404)
+                return
+            p = get_pairing(code)
+            self._json({"ok": True, "messages": msgs, "agent": p["agent_id"] if p else ""})
+            return
+        if path in ("/", "/index.html"):
+            p = os.path.join(STATIC_DIR, "index.html")
+            if os.path.exists(p):
+                with open(p, encoding="utf-8") as f:
+                    self._send(200, f.read(), "text/html; charset=utf-8")
+            else:
+                self._send(404, "index.html غير موجود في مجلد static")
+            return
+        if path == "/api/state":
+            with STATE["lock"]:
+                self._json({
+                    "messages": STATE["messages"][-400:],
+                    "status": STATE["status"],
+                    "template": STATE["template"],
+                    "outputs": STATE["last_outputs"],
+                    "metrics": STATE["metrics"],
+                })
+            return
+        if path == "/api/sim/events":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            source = (qs.get("source") or ["showcase"])[0]
+            try:
+                from core.sim_replay import build_showcase_simulation, convert_dxf_preview_to_sim
+                if source == "dxf":
+                    files = _recent_cad_files()
+                    if files:
+                        src = files[-1]
+                        if src.lower().endswith(".dwg"):
+                            from core.dwg_convert import convert_dwg_to_dxf
+                            src = convert_dwg_to_dxf(src)
+                        from core.preview import extract_preview
+                        data = convert_dxf_preview_to_sim(extract_preview(src))
+                        self._json(data)
+                        return
+                self._json(build_showcase_simulation())
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 500)
+            return
+        if path == "/api/rft/state":
+            try:
+                from core.rft_engine import get_state
+                self._json(get_state())
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 500)
+            return
+        if path == "/api/config/connections":
+            try:
+                from core.providers import get_connections_snapshot, load_assignments
+                from core.local_agents import detect_cli_agents
+                from core.bridge import agent_status
+                assign = load_assignments()
+                roster = default_roster()
+                for a in roster:
+                    if a["kind"] == "cloud_only":
+                        a["bridge_status"] = agent_status(a["id"])
+                self._json({
+                    "ok": True,
+                    "providers": get_connections_snapshot(),
+                    "cli": detect_cli_agents(),
+                    "roster": roster,
+                    "default_provider": assign.get("default_provider", ""),
+                    "tunnel_url": assign.get("tunnel_url", ""),
+                    "custom_agents": assign.get("custom_agents", []),
+                })
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 500)
+            return
+        if path == "/api/roster":
+            roster = default_roster()
+            try:
+                from core.providers import build_providers, load_assignments
+                assign = load_assignments()
+                provs = build_providers()
+                for a in roster:
+                    eff = a.get("provider") or assign.get("default_provider") or ("stub" if a["kind"] == "provider" else None)
+                    if eff:
+                        p = provs.get(eff)
+                        a["effective_provider"] = eff
+                        a["provider_ready"] = bool(p and p.available())
+                        a["provider_stub"] = bool(p and getattr(p, "is_stub", False))
+            except Exception:
+                pass
+            with STATE["lock"]:
+                for a in roster:
+                    a["status"] = STATE["status"].get(a["id"], "idle")
+            try:
+                from core.bridge import agent_status
+                for a in roster:
+                    if a["kind"] == "cloud_only":
+                        a["bridge_status"] = agent_status(a["id"])
+            except Exception:
+                pass
+            self._json({"roster": roster, "template": STATE["template"]})
+            return
+        if path == "/api/outputs":
+            outs = STATE.get("last_outputs") or {}
+            self._json({"word": os.path.basename(outs.get("word", "")) if outs.get("word") else "",
+                        "excel": os.path.basename(outs.get("excel", "")) if outs.get("excel") else ""})
+            return
+        if path == "/api/preview":
+            # بيانات الرسم الحية (مجموعات حسب الطبقة) لرسمها متدرجًا في الواجهة
+            try:
+                files = _recent_cad_files()
+                if not files:
+                    self._json({"ok": False, "error": "لا توجد لوحة بعد — ارفع DXF/DWG أو شغّل اللوحة التجريبية"})
+                    return
+                src = files[-1]
+                if src.lower().endswith(".dwg"):
+                    from core.dwg_convert import convert_dwg_to_dxf
+                    src = convert_dwg_to_dxf(src)
+                from core.preview import extract_preview
+                data = extract_preview(src)
+                data["ok"] = True
+                self._json(data)
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)})
+            return
+        if path.startswith("/fonts/"):
+            name = os.path.basename(path)
+            p = os.path.join(FONTS_DIR, name)
+            if os.path.exists(p):
+                mime, _ = mimetypes.guess_type(p)
+                with open(p, "rb") as f:
+                    self._send(200, f.read(), mime or "font/ttf")
+            else:
+                self._send(404, "font not found")
+            return
+        if path.startswith("/static/"):
+            p = os.path.join(STATIC_DIR, os.path.basename(path))
+            if os.path.exists(p):
+                mime, _ = mimetypes.guess_type(p)
+                with open(p, "rb") as f:
+                    self._send(200, f.read(), mime or "text/plain")
+            else:
+                self._send(404, "not found")
+            return
+        if path.startswith("/download/"):
+            outs = STATE.get("last_outputs") or {}
+            kind = path.split("/")[-1]
+            target = outs.get(kind)
+            if kind == "bbs" and not target:
+                for cand in ("bbs_schedule.xlsx", "bbs_schedule.csv"):
+                    cp = os.path.join(OUT_DIR, cand)
+                    if os.path.exists(cp):
+                        target = cp
+                        break
+            if kind == "rft_revit" and not target:
+                cp = os.path.join(OUT_DIR, "rft_revit_build.py")
+                if os.path.exists(cp):
+                    target = cp
+            if target and os.path.exists(target):
+                with open(target, "rb") as f:
+                    data = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Disposition", f'attachment; filename="{os.path.basename(target)}"')
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            else:
+                self._send(404, "لا توجد ملفات بعد — شغّل الحصر أولًا")
+            return
+        self._send(404, "not found")
+
+    def do_POST(self):
+        path = urllib.parse.urlparse(self.path).path
+        length = int(self.headers.get("Content-Length", 0) or 0)
+        raw = self.rfile.read(length) if length else b""
+
+        if path == "/api/chat":
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except Exception:
+                body = {}
+            text = (body.get("text") or "").strip()
+            template = body.get("template") or STATE["template"]
+            STATE["template"] = template
+            if not text:
+                self._json({"ok": False, "error": "رسالة فارغة"})
+                return
+            if text.startswith("__template__:"):
+                self._json({"ok": True, "template": template})
+                return
+            emit("user", "user", text, to_agent="planner")
+            threading.Thread(target=process_message, args=(text, template), daemon=True).start()
+            self._json({"ok": True})
+            return
+
+        if path == "/api/upload":
+            # رفع بسيط: JSON {name, data_base64}
+            try:
+                import base64
+                body = json.loads(raw.decode("utf-8"))
+                name = os.path.basename(body.get("name") or "drawing.dxf")
+                data = base64.b64decode(body.get("data_base64") or "")
+                os.makedirs(UPLOAD_DIR, exist_ok=True)
+                p = os.path.join(UPLOAD_DIR, name)
+                with open(p, "wb") as f:
+                    f.write(data)
+                emit("system", "system", f"تم رفع اللوحة: {name} ({len(data)//1024} KB)")
+                self._json({"ok": True, "name": name, "path": p})
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        if path == "/api/runfile":
+            try:
+                body = json.loads(raw.decode("utf-8"))
+                p = body.get("path") or ""
+                if not os.path.exists(p):
+                    self._json({"ok": False, "error": "المسار غير موجود"}, 400)
+                    return
+                emit("user", "user", f"تشغيل الحصر على: {os.path.basename(p)}")
+                threading.Thread(target=self._runfile_bg, args=(p,), daemon=True).start()
+                self._json({"ok": True})
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        if path == "/api/demo":
+            threading.Thread(target=self._demo_bg, daemon=True).start()
+            self._json({"ok": True})
+            return
+
+        if path in ("/api/revit/status", "/api/cad/status", "/api/asd/status"):
+            try:
+                if path == "/api/revit/status":
+                    from core.revit_bridge import revit_status
+                    st = revit_status()
+                elif path == "/api/asd/status":
+                    from core.asd_bridge import asd_status
+                    st = asd_status()
+                else:
+                    from core.autocad_bridge import autocad_status
+                    st = autocad_status()
+                self._json({"ok": True, "status": st})
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        if path in ("/api/revit/build", "/api/cad/draw", "/api/asd/send"):
+            threading.Thread(target=self._dispatch_bg, args=(path,), daemon=True).start()
+            self._json({"ok": True})
+            return
+
+        if path == "/api/export":
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                body = {}
+            kind = body.get("kind") or "model"
+            threading.Thread(target=self._export_bg, args=(kind,), daemon=True).start()
+            self._json({"ok": True})
+            return
+
+        # --- استوديو التسليح RFT (طراز EL RFT) ---
+        if path == "/api/rft/prepare":
+            try:
+                from core.rft_engine import prepare_full_project
+                snap = prepare_full_project()
+                emit("asd", "result",
+                     f"Prepare مكتمل: تم تجهيز {len(snap['elements'])} عنصر إنشائي و{len(snap['bars'])} بند تسليح بإجمالي {snap['summary']['total_ton']} طن — جاهز للمراجعة في Revit.",
+                     to_agent="revit", pass_num=2)
+                self._json(snap)
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        if path == "/api/rft/generate":
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+                from core.rft_engine import generate_element_rebar, get_state
+                res = generate_element_rebar(body)
+                el = res["element"]
+                emit("structure", "result",
+                     f"تم تسليح {el['name']}: {len(res['bars_created'])} بند حديد (الأشاير والكانات الداخلية محسوبة).",
+                     to_agent="asd", element_id=el["id"])
+                self._json({"ok": True, "created": res, "state": get_state()})
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        if path == "/api/rft/action":
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+                op = body.get("op")
+                from core import rft_engine as rft
+                if op == "lap_splice":
+                    r = rft.apply_lap_splices(body.get("stock_length", 12.0), body.get("lap_factor", 50))
+                    emit("asd", "result", f"تطبيق Lap Splice & Staggering على {r['spliced_groups']} مجموعة أسياخ (طول السيخ {r['stock_length']}م).", to_agent="review")
+                elif op == "cancel_lap":
+                    r = rft.cancel_lap_splices()
+                    emit("asd", "result", f"تم إلغاء الوصلات واسترجاع {r['restored']} بند تسليح أصلي.", to_agent="revit")
+                elif op == "split":
+                    r = rft.split_rebar(body.get("bar_id", ""), body.get("max_len", 6.0))
+                    if not r.get("ok"):
+                        self._json(r, 400)
+                        return
+                    emit("asd", "result", f"Split Rebar: تم تقسيم السيخ {body.get('bar_id')} إلى {r['pieces']} قطع.", to_agent="revit")
+                elif op == "add_extra":
+                    r = rft.add_additional_bars(body.get("host_id", ""), body.get("position", "top"),
+                                                body.get("d_mm", 16), body.get("count", 2), body.get("length_m", 2.4))
+                    if not r.get("ok"):
+                        self._json(r, 400)
+                        return
+                    emit("structure", "result", f"إضافة حديد إضافي ({body.get('position')}) للعنصر {body.get('host_id')}.", to_agent="asd")
+                elif op == "inner_stirrups":
+                    r = rft.generate_all_inner_stirrups()
+                    emit("asd", "result", f"تم توليد الكانات الداخلية لـ {r['added']} عمود/حائط بضغطة واحدة.", to_agent="revit")
+                elif op == "detailing":
+                    views = rft.generate_detailing_views()
+                    emit("revit", "result", f"أمر Detailing: تم تجهيز {len(views)} لوحة (Plans / Sections / Callouts).", to_agent="review", pass_num=3)
+                    r = {"views": len(views)}
+                elif op == "delete_element":
+                    r = rft.delete_element(body.get("element_id", ""))
+                elif op == "clear_all":
+                    r = rft.clear_all()
+                else:
+                    self._json({"ok": False, "error": f"أمر غير معروف: {op}"}, 400)
+                    return
+                self._json({"ok": True, "result": r, "state": rft.get_state()})
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        if path == "/api/rft/export_bbs":
+            try:
+                from core.rft_engine import export_bbs_and_revit
+                res = export_bbs_and_revit(OUT_DIR)
+                if STATE["last_outputs"] is None:
+                    STATE["last_outputs"] = {}
+                STATE["last_outputs"]["bbs"] = res["bbs_path"]
+                STATE["last_outputs"]["rft_revit"] = res["pyrevit_path"]
+                emit("asd", "result",
+                     f"تصدير BBS & pyRevit جاهز: {res['bbs_filename']} ({res['bars_count']} سيخ — {res['total_ton']} طن) + {res['pyrevit_filename']}.",
+                     to_agent="revit")
+                self._json(res)
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        # --- حفظ مفاتيح المزودات وإعدادات النفق ---
+        if path == "/api/config/save":
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+                from core.providers import save_env, load_assignments, save_assignments
+                env_updates = body.get("env") or {}
+                if env_updates:
+                    save_env(env_updates)
+                assign = load_assignments()
+                if "default_provider" in body:
+                    assign["default_provider"] = body["default_provider"]
+                if "tunnel_url" in body:
+                    assign["tunnel_url"] = (body["tunnel_url"] or "").strip().rstrip("/")
+                save_assignments(assign)
+                emit("system", "system", "تم حفظ إعدادات الربط والنماذج بنجاح في ملف .env المحلي.")
+                self._json({"ok": True})
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        # --- تعيين مزود/موديل/ويب هوك لوكيل محدد ---
+        if path == "/api/config/assign":
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+                aid = (body.get("agent_id") or "").strip()
+                if not aid:
+                    self._json({"ok": False, "error": "agent_id مطلوب"}, 400)
+                    return
+                from core.providers import load_assignments, save_assignments
+                assign = load_assignments()
+                assign.setdefault("agents", {})
+                cur = assign["agents"].get(aid, {})
+                for k in ("provider", "model", "webhook_url", "role"):
+                    if k in body:
+                        cur[k] = body[k]
+                assign["agents"][aid] = cur
+                save_assignments(assign)
+                emit("system", "system", f"تم تحديث ربط الوكيل @{aid} → {cur.get('provider') or 'الافتراضي'} {cur.get('model') or ''}")
+                self._json({"ok": True, "assignment": cur})
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        # --- اختبار اتصال مزود نموذج حيًا ---
+        if path == "/api/config/test":
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+                pid = (body.get("provider") or "stub").strip()
+                mdl = (body.get("model") or "").strip() or None
+                from core.providers import test_provider
+                res = test_provider(pid, model_override=mdl)
+                self._json(res)
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        # --- إضافة أو حذف وكيل مخصص ---
+        if path == "/api/config/custom_agent":
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+                from core.providers import load_assignments, save_assignments
+                assign = load_assignments()
+                customs = assign.setdefault("custom_agents", [])
+                if body.get("action") == "delete":
+                    del_id = body.get("id")
+                    assign["custom_agents"] = [c for c in customs if c.get("id") != del_id]
+                    save_assignments(assign)
+                    self._json({"ok": True})
+                    return
+                cid = re.sub(r"[^a-zA-Z0-9_\-]", "", (body.get("id") or "").lower())
+                if not cid:
+                    self._json({"ok": False, "error": "اكتب معرّف إنجليزي قصير مثل architect أو qa_bot"}, 400)
+                    return
+                entry = {
+                    "id": cid,
+                    "label": (body.get("label") or cid).strip(),
+                    "code": (body.get("code") or cid[:6].upper()).strip().upper(),
+                    "kind": body.get("kind") or "provider",
+                    "color": body.get("color") or "#0D9488",
+                    "provider": body.get("provider") or "stub",
+                    "model": body.get("model") or "",
+                    "webhook_url": body.get("webhook_url") or "",
+                    "role": body.get("role") or "وكيل مخصص في فريق المكتب الفني",
+                }
+                assign["custom_agents"] = [c for c in customs if c.get("id") != cid] + [entry]
+                save_assignments(assign)
+                emit("system", "system", f"تم إضافة وكيل جديد للمجموعة: @{cid} ({entry['label']})")
+                self._json({"ok": True, "agent": entry})
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        # --- إنشاء كود ربط لوكيل خارجي (Muse/Instinct/hyv./Cue/Manus/Grok) ---
+        if path == "/api/pair":
+            try:
+                body = json.loads(raw.decode("utf-8"))
+                agent_id = body.get("agent_id") or body.get("agent") or "external"
+                label = body.get("label") or agent_id
+                from core.bridge import create_pairing, setup_message
+                from core.providers import load_assignments
+                assign = load_assignments()
+                code = create_pairing(agent_id, label)
+                tunnel = (assign.get("tunnel_url") or "").strip().rstrip("/")
+                base_url = tunnel or f"http://127.0.0.1:{self.server.server_port}"
+                msgs = setup_message(label, code, base_url)
+                emit("system", "system",
+                     f"تم إنشاء كود ربط لـ {label}: {code} — الجسر: {base_url}")
+                self._json({"ok": True, "code": code, "base_url": base_url,
+                            "message_ar": msgs["ar"], "message_en": msgs["en"]})
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        # --- الجسر: نبضة اتصال ورسالة من الوكيل الخارجي ---
+        m = re.match(r"^/bridge/([^/]+)/(heartbeat|message)$", path)
+        if m:
+            code, action = m.group(1), m.group(2)
+            from core.bridge import heartbeat, get_pairing
+            p = get_pairing(code)
+            if not p:
+                self._json({"ok": False, "error": "كود ربط غير صالح"}, 404)
+                return
+            if action == "heartbeat":
+                hb = heartbeat(code)
+                if hb:
+                    set_status(p["agent_id"], "done")
+                    emit(p["agent_id"], "system", f"[{p['label']}] متصل عبر الجسر ✓ (نبضة حقيقية)")
+                self._json({"ok": bool(hb)})
+                return
+            # message
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                body = {}
+            text = (body.get("text") or "").strip()
+            if text:
+                set_status(p["agent_id"], "working")
+                emit(p["agent_id"], "result", text)
+                set_status(p["agent_id"], "done")
+            self._json({"ok": True})
+            return
+
+        self._send(404, "not found")
+
+    def _runfile_bg(self, p):
+        set_status("survey", "working")
+        try:
+            run_office_tool(p, emit_agent="survey")
+            set_status("survey", "done")
+        except Exception as e:
+            emit("survey", "result", f"خطأ أثناء الحصر: {e}")
+            set_status("survey", "error")
+
+    def _demo_bg(self):
+        set_status("survey", "working")
+        try:
+            from make_demo import make_demo
+            p = make_demo(os.path.join(HERE, "demo_plan.dxf"))
+            emit("system", "system", "تم توليد اللوحة التجريبية")
+            run_office_tool(p, emit_agent="survey")
+            set_status("survey", "done")
+        except Exception as e:
+            emit("survey", "result", f"خطأ: {e}")
+            set_status("survey", "error")
+
+    def _current_plan(self):
+        """خطة العناصر من آخر لوحة (DXF أو DWG محوّل) — نفس البيانات اللي المحاكاة بترسمها."""
+        files = _recent_cad_files()
+        if not files:
+            raise RuntimeError("لا توجد لوحة بعد — ارفع DXF/DWG أو شغّل اللوحة التجريبية الأول.")
+        src = files[-1]
+        if src.lower().endswith(".dwg"):
+            from core.dwg_convert import convert_dwg_to_dxf
+            src = convert_dwg_to_dxf(src)
+        from core.boq import load_config
+        from core.element_plan import build_element_plan
+        cfg = load_config(os.path.join(HERE, "config.json"))
+        return build_element_plan(src, cfg)
+
+    def _report_results(self, agent, title, results, mock=False):
+        ok = sum(1 for r in results if r.get("status") == "ok")
+        errs = [r for r in results if r.get("status") == "error"]
+        skips = [r for r in results if r.get("status") == "skipped"]
+        tag = " [اختبار وهمي MOCK — مش البرنامج الحقيقي]" if mock else ""
+        emit(agent, "result",
+             f"{title}: نجح {ok} من {len(results)} عنصر{tag}\n"
+             + (f"أخطاء ({len(errs)}): " + "؛ ".join(f"{r.get('id')}: {r.get('note','')}"[:120] for r in errs[:5]) + "\n" if errs else "")
+             + (f"تخطي ({len(skips)}): " + "؛ ".join(str(r.get('id')) for r in skips[:8]) if skips else ""))
+        return ok, errs
+
+    def _dispatch_bg(self, path):
+        agent = {"revit": "revit", "cad": "cad", "asd": "asd"}[
+            "revit" if "revit" in path else ("cad" if "cad" in path else "asd")]
+        set_status(agent, "working")
+        try:
+            emit("planner", "result", f"بسلّم الموديل دلوقتي لـ @{agent} ({agent_label(agent)}) — ابدأ التنفيذ في البرنامج الخارجي.")
+            plan = self._current_plan()
+            emit(agent, "tool", f"خطة العناصر جاهزة: {len(plan['elements'])} عنصر ({plan.get('counts')}) — ببدأ الإرسال…")
+            if "revit" in path:
+                from core.revit_bridge import revit_status, build_in_revit, RevitNotDetected
+                st = revit_status()
+                if st["state"] == "not_detected":
+                    emit(agent, "result",
+                         "Revit غير متصل حاليًا (الجسر على 127.0.0.1:8766 مش بيرد). "
+                         "الخطوة التالية: ابنِ إضافة MaktabFannyBridge (revit_addin/) أو نزّل حزمة pyRevit من زر «حزمة Revit». "
+                         "تم حفظ خطة العناصر في output/plan.json لاستخدامها فورًا.")
+                    os.makedirs(OUT_DIR, exist_ok=True)
+                    with open(os.path.join(OUT_DIR, "plan.json"), "w", encoding="utf-8") as f:
+                        json.dump(plan, f, ensure_ascii=False, indent=1)
+                    set_status(agent, "error")
+                    return
+                out = build_in_revit(plan)
+                ok, errs = self._report_results(agent, "نتيجة بناء Revit", out.get("results", []), mock=bool(out.get("mock")))
+                if errs:
+                    emit("review", "thinking", f"راجعت نتائج Revit: {len(errs)} عنصر فشل — السبب التفصيلي فوق، وهقترح التعديل قبل إعادة الإرسال.")
+                set_status(agent, "done" if ok else "error")
+            elif "asd" in path:
+                from core.asd_bridge import asd_status, send_plan_to_asd, ASDNotAvailable
+                st = asd_status()
+                if st["state"] != "connected":
+                    emit(agent, "result",
+                         f"حالة ASD الآن: {st['state']} — {st['detail']} "
+                         "البديل الفوري: نزّل «DXF الموديل» واستورده داخل ASD (العناصر الإنشائية على طبقاتها).")
+                    set_status(agent, "error")
+                    return
+                out = send_plan_to_asd(plan)
+                ok, errs = self._report_results(agent, "نتيجة إرسال ASD", out.get("results", []), mock=bool(out.get("mock")))
+                set_status(agent, "done" if ok else "error")
+            else:  # cad
+                from core.autocad_bridge import autocad_status, draw_plan_in_autocad, write_dxf_fallback, AutoCADNotAvailable
+                st = autocad_status()
+                if st["state"] == "not_detected":
+                    os.makedirs(OUT_DIR, exist_ok=True)
+                    p = write_dxf_fallback(plan, os.path.join(OUT_DIR, "model_autocad.dxf"))
+                    emit(agent, "result",
+                         f"AutoCAD غير متصل ({st['detail']}). "
+                         f"المسار البديل الحقيقي تم: كتبت DXF كامل في output/model_autocad.dxf — افتحه وحرّره في أي كاد، أو افتح AutoCAD ودوّس «ابعت لـ AutoCAD» تاني.")
+                    set_status(agent, "done")
+                    return
+                out = draw_plan_in_autocad(plan)
+                ok, errs = self._report_results(agent, "نتيجة رسم AutoCAD", out.get("results", []), mock=False)
+                if out.get("saved_dwg"):
+                    emit(agent, "result", f"تم حفظ DWG: {out['saved_dwg']}")
+                set_status(agent, "done" if ok else "error")
+        except Exception as e:
+            emit(agent, "result", f"خطأ أثناء الإرسال: {e}")
+            set_status(agent, "error")
+
+    def _export_bg(self, kind):
+        set_status("survey", "working")
+        try:
+            plan = self._current_plan()
+            os.makedirs(OUT_DIR, exist_ok=True)
+            from core.exports import EXPORTERS
+            if kind == "revit_pkg":
+                pj = os.path.join(OUT_DIR, "plan.json")
+                with open(pj, "w", encoding="utf-8") as f:
+                    json.dump(plan, f, ensure_ascii=False, indent=1)
+                import subprocess
+                script = os.path.join(OUT_DIR, "build_in_revit.py")
+                r = subprocess.run([sys.executable, os.path.join(HERE, "tools", "pyrevit_gen.py"), pj, script],
+                                   capture_output=True, text=True, timeout=60)
+                emit("revit", "result",
+                     f"حزمة Revit جاهزة في output/: plan.json ({len(plan['elements'])} عنصر) + build_in_revit.py "
+                     "— نفّذ السكربت داخل Revit عبر pyRevit أو Dynamo Python. "
+                     + (r.stdout.strip()[:200] if r.stdout else ""))
+                set_status("survey", "done")
+                return
+            fname, fn = EXPORTERS.get(kind, EXPORTERS["model"])
+            p = fn(plan, os.path.join(OUT_DIR, fname))
+            names = {"section": "السيكشن", "model": "موديل DXF", "stl": "STL ثلاثي الأبعاد", "ifc": "IFC"}
+            emit("survey", "result", f"تم تصدير {names.get(kind, kind)}: output/{fname} ({os.path.getsize(p)//1024} KB) — نفس العناصر اللي اترسمت في المحاكاة بالظبط.")
+            set_status("survey", "done")
+        except Exception as e:
+            emit("survey", "result", f"خطأ في التصدير: {e}")
+            set_status("survey", "error")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="مساحة عمل وكيل المكتب الفني (ويب محلي)")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--no-browser", action="store_true")
+    args = ap.parse_args()
+
+    os.makedirs(OUT_DIR, exist_ok=True)
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    # رسالة ترحيب في السجل
+    emit("system", "system", "مساحة عمل المكتب الفني جاهزة. ارفع لوحة DXF/DWG أو جرّب اللوحة التجريبية، ثم اكتب طلبك في الشات (جرّب: @survey احصر اللوحة).")
+
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    url = f"http://{args.host}:{args.port}/"
+    print(f"مساحة العمل شغالة على: {url}")
+    print("لإيقاف الخادم: Ctrl+C")
+    if not args.no_browser:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nتم الإيقاف.")
+
+
+if __name__ == "__main__":
+    main()
