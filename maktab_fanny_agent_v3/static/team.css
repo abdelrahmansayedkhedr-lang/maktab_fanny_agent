@@ -1,0 +1,37 @@
+#chatDock.expanded{height:calc(100% - 20px);min-height:0}
+#chatDock.expanded .chat-body{min-height:110px}
+#chatDock.expanded .chat-body .cmsg{flex:none}
+#taskBoard{max-height:60%;overflow:auto;font-size:12px;border-bottom:1px solid var(--border)}
+#taskBoard header,#taskBoard footer,.teamRoster{display:flex;gap:9px;align-items:center;padding:7px 14px;flex-wrap:wrap}
+#taskBoard header{background:var(--surface-2)}
+#taskBoard header b{font-size:16px}
+#teamSettings{margin-inline-start:auto}
+#taskBoard footer{background:#103738;color:#edfffc;line-height:1.6}
+#taskBoard i{display:inline-block;width:10px;height:10px;border-radius:100%;margin-inline-end:6px}
+.teamRoster span{padding:3px 8px;border-radius:6px;background:var(--surface-2);white-space:nowrap}
+.teamTable{overflow:auto}
+#taskBoard table{width:100%;border-collapse:collapse;font-size:12px;text-align:right;white-space:nowrap}
+#taskBoard th,#taskBoard td{border-bottom:1px solid var(--border);padding:6px 12px}
+#taskBoard th{background:var(--surface-2);color:var(--muted)}
+#taskBoard .done{color:#13a382;font-weight:bold}
+#taskBoard :is(.failed,.blocked,.retry){color:#e4594f}
+#taskBoard .working{color:#ca8a04}
+#teamDialog{margin:auto;color:var(--ink);background:var(--surface);padding:20px;border:1px solid var(--border);border-radius:16px;max-width:94%;max-height:86vh}
+#teamDialog::backdrop{background:#050d1faa}
+#teamDialog label{display:block;margin:10px 0}
+#teamDialog fieldset label{font-size:12px}
+#teamDialog select{max-width:165px;margin:0 6px}
+.croute{direction:rtl}
+@media(max-width:900px){
+ #chatDock.expanded{height:calc(100% - 12px)}
+ #chatDock.expanded .chat-head{padding:3px 8px}
+ #chatDock.expanded .chat-tools,#chatDock.expanded #chatConnBadge{display:none}
+ .teamRoster{overflow:auto;flex-wrap:nowrap}
+ #taskBoard{max-height:56%}
+ .chat-body .cmsg{flex-wrap:wrap}
+ .chat-body .ctext{flex-basis:100%}
+}
+#taskBoard td:nth-child(5){max-width:315px;white-space:normal;line-height:1.4}
+#taskBoard footer .btn{flex:none}
+#taskBoard footer{display:block}
+#taskBoard footer button{margin-inline-start:8px}

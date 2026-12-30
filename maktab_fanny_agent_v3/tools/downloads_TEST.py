@@ -42,7 +42,8 @@ def check():
             req = urllib.request.Request(
                 base + path,
                 json.dumps(body).encode() if body is not None else None,
-                headers or {},
+                headers
+                or {"Content-Type": "application/json", "X-ERTH-Approval": "write"},
             )
             try:
                 with urllib.request.urlopen(req, timeout=8) as res:
@@ -55,9 +56,35 @@ def check():
             assert request(path, base=network)[0] == 401
         for suffix in ("?token=", "?t="):
             assert request("/api/state" + suffix + token, base=network)[0] == 200
-        assert request("/api/revit/build", {})[0] == 403
+        for path in (
+            "/api/revit/build",
+            "/api/export",
+            "/api/runfile",
+            "/api/rft/export_bbs",
+        ):
+            assert (
+                request(path, {}, headers={"Content-Type": "application/json"})[0]
+                == 403
+            )
         assert request("/api/runfile", {})[0] == 400
-        assert request("/api/demo", {})[0] == 200
+        assert request("/api/demo", {})[0] == 404
+        assert request("/api/chat", {"text": "شغل المحاكاة"})[0] == 400
+
+        def upload(data):
+            return request(
+                "/api/upload",
+                dict(name="project.dxf", data_base64=base64.b64encode(data).decode()),
+            )
+
+        assert upload(b"broken")[0] == 400
+        assert upload((ROOT / "demo_plan.dxf").read_bytes())[0] == 200
+        assert request("/api/export", {})[0] == 400
+        for text in ("لا تحصر اللوحة", "صدر PDF و IFC", "@missing test", "اعمل حاجة"):
+            assert request("/api/chat", dict(text=text))[0] == 400
+        assert not webapp.STATE["last_outputs"]
+        assert (
+            request("/api/chat", dict(text="احصر اللوحة", template="direct"))[0] == 200
+        )
 
         def wait(kind):
             for _ in range(300):
@@ -78,7 +105,15 @@ def check():
             wait(kind)
         assert request("/api/rft/prepare", {})[0] == 200
         assert request("/api/rft/export_bbs", {})[0] == 200
-        for kind in (*EXPORTERS, "revit_pkg", "manifest", "bbs", "rft_revit", "word", "excel"):
+        for kind in (
+            *EXPORTERS,
+            "revit_pkg",
+            "manifest",
+            "bbs",
+            "rft_revit",
+            "word",
+            "excel",
+        ):
             path = "/download/" + kind
             assert request(path, base=network)[0] == 401
             status, raw = request(path, base=network, headers={"X-Access-Token": token})
@@ -98,6 +133,37 @@ def check():
         )
         assert webapp._recent_cad_files()[-1].endswith("project.dxf")
         assert request("/download/model")[0] == 404
+        import ezdxf
+
+        for width in (7, 13):
+            doc = ezdxf.new(units=6)
+            doc.modelspace().add_line((0, 0), (width, 0), dxfattribs={"layer": "WALL"})
+            file = Path(tmp) / "line.dxf"
+            doc.saveas(file)
+            previous = webapp.STATE["drawing"]
+            assert upload(file.read_bytes())[0] == 200
+            assert Path(previous).read_bytes() != file.read_bytes()
+            assert (
+                request(
+                    "/api/chat",
+                    dict(text="صدر PDF", drawing_id=webapp.drawing_id(previous)),
+                )[0]
+                == 409
+            )
+            assert request("/download/bbs")[0] == 404
+            assert request("/api/rft/prepare", {})[0] == 400
+            assert (
+                json.loads(request("/api/chat", dict(text="احسب طول الحوائط"))[1])[
+                    "value"
+                ]
+                == width
+            )
+            scene = json.loads(request("/api/sim/events?source=showcase")[1])
+            assert scene["source"] == "manifest" and len(scene["elements"]) == 1
+            assert scene["elements"][0]["pts"] == [[0, 0], [width, 0]]
+            assert request("/api/chat", dict(text="صدر DXF"))[0] == 200
+            wait("model")
+            assert request("/download/model")[0] == 200
         server.shutdown()
 
 

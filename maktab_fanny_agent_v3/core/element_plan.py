@@ -19,8 +19,8 @@ TYPE_BY_KIND = {
 
 AGENT_BY_KIND = {
     "wall": "walls", "column": "structure", "stair": "stairs",
-    "door": "openings", "window": "openings", "grid": "structure",
-    "slab": "finishes", "dim": "review", "text": "review", "other": "survey",
+    "door": "openings", "window": "openings", "grid": "axes",
+    "slab": "floors", "dim": "review", "text": "review", "other": "survey",
 }
 
 CATEGORY_AR = {

@@ -13,7 +13,6 @@
  const empty=()=>tr('لا توجد رسائل بعد','No messages yet')
  const pref=()=>({
   alerts:['♧',tr('الإشعارات','Notifications'),[tr('إيقاف','Off'),tr('تشغيل','On')]],
-  examples:[icon(0),title()[0],[tr('عرض الأمثلة','Show examples'),tr('إخفاء الأمثلة','Hide examples')]],
   mode:['◐',tr('المظهر','Appearance'),[tr('تلقائي','Auto'),tr('داكن','Dark'),tr('فاتح','Light')]],
   size:['AA',tr('حجم نص المحادثات','Message size'),[tr('قياسي','Standard'),tr('صغير','Small'),tr('كبير','Large')]],
   lang:['◎',tr('اللغة','Language'),['العربية','English']]
@@ -27,22 +26,20 @@
   if(get('mode')!==null)setTheme(light?'light':'dark')
  }
  os.onchange=theme; theme()
- let invite='',tab=0,me=null,rooms=[],room='',linked=false,latest={},lastNote=0,seq=0
+ let invite='',tab=0,me=null,rooms=[],room='',latest={},lastNote=0,seq=0
  const name=()=>esc(me?.name||tr('أنا','Me'))
  function avatar(){
   const photo=me&&localStorage.getItem('photo_'+me.id)
   return `<span class="face">${photo?.startsWith('data:image/jpeg;base64,')?' <img src="'+esc(photo)+'">':name().slice(0,1).toUpperCase()}</span>`
  }
- function row(id,n,body,time='',sample=false){
-  return btn(id,`<span class="mosaic">${id==='office'?'<img src="/static/dome.svg">':sample?'<i>K</i><i>T</i><i>J</i><i>✦</i>':esc(n[0])}</span><span class="excerpt"><strong>${esc(n)} ${sample?'<small>'+tr('مثال','Example')+'</small>':''}</strong><span>${esc(body||empty())}</span></span><time>${esc(time)}</time>`,'thread')
+ function row(id,n,body,time=''){
+  return btn(id,`<span class="mosaic">${id==='office'?'<img src="/static/dome.svg">':esc(n[0])}</span><span class="excerpt"><strong>${esc(n)}</strong><span>${esc(body||empty())}</span></span><time>${esc(time)}</time>`,'thread')
  }
- const samples=()=>[[tr('الغرفة 419','Room 419'),tr('Codex: تم @Kevin: انخفض الملخص من 380 كلمة...','Codex: Done @Kevin: Summary down from 380 words…'),'12:48'],[tr('فريق المتجر','Store team'),tr('Muse: تحديث الموردين: تم التواصل مع 5، ورد 3 📦','Muse: Suppliers contacted 5, replied 3 📦'),'10:25']]
  function list(){
   const threads=root.querySelector('.threads')
   if(!threads)return
   threads.innerHTML=(tab===0?row('office',tr('وكلاء ','Agents of ')+(me?.name||'ERTH'),latest.text,latest.ts):'')+
-    rooms.filter(r=>tab===0||r.friend).map(r=>row('room:'+r.id,r.name,r.preview,r.stamp?new Date(r.stamp*1000).toTimeString().slice(0,5):'')).join('')+
-    (!tab&&!value('examples')?samples().map(([n,b,t],i)=>row('sample:'+i,n,b,t,true)).join(''):'')
+    rooms.filter(r=>tab===0||r.friend).map(r=>row('room:'+r.id,r.name,r.preview,r.stamp?new Date(r.stamp*1000).toTimeString().slice(0,5):'')).join('')
   const term=root.querySelector('input')?.value.toLowerCase()||''
   for(const el of threads.children)el.hidden=!el.textContent.toLowerCase().includes(term)
  }
@@ -60,8 +57,7 @@
  function render(){
   root.innerHTML=`<div class="scroll">${tab===2?profile():`<div class="head">${btn(tab?'add':'new',icon(tab?6:3),'plus')}${tab?title()[1]:'ERTH'}</div>
   ${!tab?`<div class="stories">${btn('tab:2',avatar()+tr('أنا','Me'))}${btn('pair','<span>'+icon(3)+'</span>'+pair())}</div>
-   <label class="query">${icon(4)}<input placeholder="${tr('بحث','Search')}"></label>
-   ${linked||get('dismissed')?'':`<div class="banner">${btn('dismiss','×','dismiss')}${btn('pair','<span><i>✳</i><i>◈</i><i>M</i><i>✦</i></span><strong>'+tr('ربط أول وكيل','Link first agent')+'</strong>'+tr('يمكنك ربط الوكيل الذي تستخدمه بالفعل. يستغرق ذلك دقيقة تقريبًا.','Link the agent you already use. It takes about a minute.'))}</div>`}`:
+   <label class="query">${icon(4)}<input placeholder="${tr('بحث','Search')}"></label>`:
   rooms.some(r=>r.friend)?'':`<div class="nobody"><img src="/static/friends.svg"><h2>${tr('لا أصدقاء بعد','No friends yet')}</h2><p>${tr('بعد إضافة الأصدقاء يمكنك إجراء محادثة خاصة معهم، أو ضمهم إلى مجموعة للعمل معًا.','Add friends to chat privately or work together in a group.')}</p>${btn('add',add(),'white')}</div>`}
    <div class="threads"></div>`}</div>
    <nav>${title().map((v,i)=>btn('tab:'+i,icon(i)+v,i===tab?'selected':'')).join('')}</nav>`
@@ -125,8 +121,6 @@
    if(act==='close')return modal.close()
    if(act==='pair')return ERTH.openFirstAgent()
    if(act==='office')return office()
-   if(act==='dismiss'){save('dismissed','1');render();return}
-   if(act==='sample')return box(esc(samples()[k][0])+' · '+tr('مثال','Example'),esc(samples()[k][1]))
    if(act==='new')return box(title()[0],btn('add',add(),'outline')+btn('group',tr('مجموعة جديدة','New group'),'outline')+btn('office',tr('المكتب الفني','Technical office'),'outline'))
    if(act==='set'){
     const [,l,opts]=pref()[k]
@@ -158,7 +152,6 @@
  async function open(){
   me=null;rooms=[];tab=0
   try{await api()}catch{}
-  try{linked=(await(await fetch('/api/agents/catalog')).json()).any_connected}catch{}
   root.hidden=false;document.body.classList.add('withPeople');render();fitCanvases()
   if(me&&new URLSearchParams(location.search).has('friend')){tab=1;render();root.querySelector('[data-do="add"]').click()}
  }

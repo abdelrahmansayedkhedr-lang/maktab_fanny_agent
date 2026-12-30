@@ -13,13 +13,6 @@
 .face img,.mosaic img{width:100%;height:100%;object-fit:cover}
 #social .query{display:flex;align-items:center;background:var(--tile);border-radius:28px;color:var(--muted);padding:0 16px;gap:6px;margin-bottom:18px}
 #social .query input{width:100%;outline-color:#63d5ae;color:var(--fg)}
-#social .banner{background:linear-gradient(106deg,#ac4824,#67335e 45%,#233e86 100%);border-radius:22px;position:relative;color:white;margin-bottom:10px}
-#social .banner button:not(.dismiss){padding:18px 19px;display:block;width:100%;font-size:14px}
-#social .banner strong{display:block;margin:7px 0 1px;font-size:19px}
-#social .dismiss{position:absolute;left:3px;top:0;width:44px;font-size:27px;justify-content:center}
-#social i{display:grid;place-items:center;font-style:normal;color:white;font-weight:bold;background:#7265da}
-#social i:nth-child(2){background:#338495}#social i:nth-child(3){background:#bf6647}#social i:nth-child(4){background:#345098}
-#social .banner i{display:inline-grid;width:30px;height:30px;border-radius:10px;margin-inline-end:5px;border:1px solid #fff4}
 #social .thread{width:100%;padding:12px 0;gap:12px}
 #social .mosaic{flex:none;background:#123b39;grid-template-columns:repeat(2,1fr);gap:1px;font-size:13px}
 #social .mosaic>*{width:100%;height:100%}
@@ -56,7 +49,7 @@
 .ctext mark{background:#a2eecb;color:#105343;border-radius:5px}
 @media(min-width:1300px){body.withPeople{padding-right:340px}#social{left:auto;width:340px;border-left:1px solid var(--line)}#social .nobody{margin-top:6vh}}
 #social .stories .face{background:linear-gradient(145deg,#41cd92,#067865)}
-.chat-dock :is(select.mini,.mchip,.composer-bar input:focus,.composer-bar){background:var(--surface);color:var(--ink)}
+.chat-dock :is(select.mini,.composer-bar input:focus,.composer-bar){background:var(--surface);color:var(--ink)}
 .chat-dock .ctext{color:var(--ink)}
 .cmsg:is(.is-user,.is-sys,.is-err) :is(.ctext,.croute,.ctime){color:#182945}
 @media(max-width:900px){

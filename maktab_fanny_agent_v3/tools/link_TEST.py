@@ -70,9 +70,10 @@ def run(page, base, name):
     path = 'groups/main/messages'
     api(path)
     assert api('inbox?from=schedule')['idle']
+    page.once('dialog',lambda d:d.accept())
     page.select_option('#templateSel','mention')
     page.fill('#chatInput', '@instinct راجع الحصر')
-    with page.expect_response(lambda r: r.url.endswith('/api/chat') and 'instinct' in r.request.post_data):
+    with page.expect_response(lambda r: r.url.endswith('/api/chat') and 'instinct' in r.request.post_data and r.ok):
         page.press('#chatInput','Enter')
     assert api('inbox')['messages'][-1]['text'].startswith('@instinct')
     post = dict(text='رد عميل الاختبار '+name, opKey='test-'+name, tldr='اختبار')

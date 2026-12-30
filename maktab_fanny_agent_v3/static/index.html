@@ -77,43 +77,6 @@
 
   /* ===== Workspace Layout ===== */
   .workspace{flex:1;display:flex;min-height:0;overflow:hidden}
-  /* Circular Trade Agents Rail */
-  aside.rail{
-    width:82px;background:var(--surface);border-inline-start:1px solid var(--border);
-    display:flex;flex-direction:column;align-items:center;gap:6px;
-    padding:10px 4px;overflow-y:auto;flex-shrink:0;
-  }
-  .rail-title{font-size:9.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px}
-  .rail-sep{width:46px;height:1px;background:var(--border);margin:4px 0;flex-shrink:0}
-  .agent-node{
-    display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;
-    width:72px;padding:3px 2px;border-radius:10px;transition:.15s;position:relative;
-  }
-  .agent-node:hover{background:var(--bg)}
-  .agent-circle{
-    width:36px;height:36px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;
-    display:flex;align-items:center;justify-content:center;
-    box-shadow:0 2px 5px rgba(15,23,42,.12);border:2px solid #fff;
-    transition:transform .2s, box-shadow .2s;
-  }
-  .agent-node.active .agent-circle{
-    transform:scale(1.12);
-    box-shadow:0 0 0 3px rgba(14,124,102,.35), 0 3px 10px rgba(15,23,42,.18);
-  }
-  .agent-node.working .agent-circle{animation:pulse 1.1s infinite}
-  @keyframes pulse{
-    0%{box-shadow:0 0 0 0 rgba(217,119,6,.55)}
-    70%{box-shadow:0 0 0 8px rgba(217,119,6,0)}
-    100%{box-shadow:0 0 0 0 rgba(217,119,6,0)}
-  }
-  .status-dot{
-    position:absolute;top:2px;left:15px;width:9px;height:9px;border-radius:50%;
-    border:1.5px solid #fff;background:#CBD5E1;
-  }
-  .status-dot.done,.status-dot.connected{background:#10B981}
-  .status-dot.working{background:#F59E0B}
-  .status-dot.error{background:#EF4444}
-  .agent-code{font-size:9px;font-weight:700;color:var(--ink);line-height:1.1;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
   /* ===== Center Column ===== */
   .stage-col{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
@@ -166,7 +129,7 @@
   .sw{width:9px;height:9px;border-radius:2px;display:inline-block}
   .cur-el{font-size:11px;font-weight:700;color:var(--accent);max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-  /* --- Bottom PROJECT CHAT Dock (like video) --- */
+  /* --- Bottom أوامر المشروع Dock (like video) --- */
   .chat-dock{
     height:230px;flex-shrink:0;margin:8px 10px 10px 10px;
     background:var(--surface);border:1px solid var(--border);border-radius:14px;
@@ -204,12 +167,10 @@
     border-radius:8px;padding:6px 10px;background:var(--surface-2);color:var(--ink);
   }
   .composer-bar input:focus{outline:2px solid rgba(14,124,102,.25);background:#fff}
-  .mention-strip{display:flex;gap:4px;overflow-x:auto;padding:4px 10px;background:var(--surface-2);border-top:1px solid var(--border)}
-  .mchip{
-    font-size:10px;font-weight:700;border:1px solid var(--border-strong);background:#fff;
-    color:var(--ink);border-radius:999px;padding:1px 7px;cursor:pointer;white-space:nowrap;direction:ltr;
-  }
-  .mchip:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
+  #emptyPlan{position:absolute;inset:0;margin:auto;width:fit-content;height:fit-content;background:#0e7968;color:white;padding:12px 24px;font-size:15px;z-index:2}
+  #recipient{max-width:62px}
+  .composer-bar input{min-width:0}
+  .btn:disabled{opacity:.45;cursor:default}
 
   /* --- Facade Review Tab --- */
   .scroll-pad{flex:1;overflow-y:auto;padding:14px}
@@ -219,10 +180,6 @@
   }
   .facade-card h2{margin:0 0 4px;font-size:16px}
   .facade-card p{margin:0 0 12px;font-size:12px;color:var(--muted)}
-  .pass-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px}
-  .pass-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px}
-  .pass-card h3{margin:0;font-size:13.5px;color:var(--ink)}
-  .pass-card .sub{font-size:11px;color:var(--muted);margin:2px 0 10px}
   table.ptable{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
   table.ptable th{font-size:10px;color:var(--muted);text-align:center;border-bottom:1px solid var(--border);padding:5px 4px}
   table.ptable th:first-child,table.ptable td:first-child{text-align:right}
@@ -284,13 +241,6 @@
     .kpis{gap:10px;margin-inline-start:auto}
     .kpi .val{font-size:13px}
     .kpi .lbl{font-size:8px}
-    aside.rail{display:none}
-    body.mob-show-agents aside.rail{
-      display:flex;position:fixed;inset:52px 0 calc(56px + env(safe-area-inset-bottom,0px)) 0;
-      width:100%;flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:flex-start;
-      z-index:40;padding:12px;border:0;gap:10px;
-    }
-    body.mob-show-agents .agent-node{width:76px;min-height:56px}
     .inset-3d{width:118px;height:74px;top:8px;left:8px}
     .plan-wrap{margin:6px 6px 0 6px}
     .replay-bar{margin:6px 6px 0 6px;padding:6px 8px;gap:6px}
@@ -311,15 +261,13 @@
 <header class="topbar">
   <div class="brand-wrap">
     <button id="goHome" class="btn">☰ ERTH</button><button id="openKnowledge" title="مكتبة المشروع">RAG</button>
-    <div class="brand-badge" style="background:linear-gradient(135deg,#10B981,#0EA5E9,#6366F1);font-size:11px;letter-spacing:.05em">ERTH</div>
     <div style="min-width:0">
-      <div class="brand-title" id="projTitle">ERTH · 12 وكيل تخصصي + REVIT · موديل واحد</div>
-      <div class="brand-sub">محاكاة حية + شات جماعي مترابط (API / CLI / جسر ERTH / Webhook)</div>
+      <div class="brand-title" id="projTitle">المكتب الفني</div>
     </div>
   </div>
   <div class="tabs">
-    <button class="tab active" data-tab="plan">المسقط 2D + Replay</button>
-    <button class="tab" data-tab="facade">مراجعة الواجهات</button>
+    <button class="tab active" data-tab="plan">المسقط والمحاكاة</button>
+    <button class="tab" data-tab="facade">الإسقاط الرأسي</button>
     <button class="tab" data-tab="view3d">منظور 3D</button>
     <button class="tab" data-tab="rft">تسليح RFT + BBS</button>
     <button class="tab" data-tab="connections">الربط والنماذج</button>
@@ -330,19 +278,11 @@
     <button class="tdot dark" onclick="setTheme('dark')" title="أسود (Dark)"></button>
   </div>
   <div class="kpis">
-    <div class="kpi"><div class="val" id="kpiElements">0</div><div class="lbl">ELEMENTS</div></div>
-    <div class="kpi"><div class="val" id="kpiMessages">0</div><div class="lbl">MESSAGES</div></div>
-    <div class="kpi"><div class="val" id="kpiPass">1</div><div class="lbl">CURRENT PASS</div></div>
-    <div class="kpi"><div class="val ok" id="kpiErrors">0</div><div class="lbl">ERRORS</div></div>
+    <div class="kpi"><div class="val" id="kpiElements">0</div><div class="lbl">العناصر والبنود</div></div>
   </div>
 </header>
 
 <div class="workspace">
-  <!-- Right Circular Agents Rail -->
-  <aside class="rail" id="agentRail">
-    <div class="rail-title">AGENTS</div>
-  </aside>
-
   <!-- Main Column -->
   <div class="stage-col">
 
@@ -350,13 +290,14 @@
     <div class="view-panel active" id="tab-plan">
       <div class="plan-wrap">
         <div class="plan-label">
-          <h2 id="floorHeading">GROUND FLOOR</h2>
-          <p id="floorSub">Event-Log Replay · كل عنصر ورسالة بتتبني قدامك من سجل الأحداث</p>
+          <h2 id="floorHeading">المسقط</h2>
+          <p id="floorSub"></p>
         </div>
         <div class="inset-3d" title="اضغط لفتح منظور 3D الكامل" onclick="switchTab('view3d')">
-          <div class="inset-tag">3D · LIVE</div>
+          <div class="inset-tag">3D</div>
           <canvas id="mini3d"></canvas>
         </div>
+        <button class="btn" id="emptyPlan" onclick="$('#fileInput').click()">ارفع لوحة DXF أو DWG</button>
         <canvas id="planCanvas"></canvas>
       </div>
       <div class="replay-bar">
@@ -366,7 +307,6 @@
           <button class="btn" id="stepBtn">+1</button>
           <input type="range" class="scrubber" id="scrubber" min="0" max="100" value="0">
           <button class="btn" id="speedBtn">×1</button>
-          <button class="btn" id="srcToggleBtn">عرض مثال توضيحي</button>
           <span class="cur-el" id="curElLabel">جاهز للتشغيل…</span>
         </div>
         <div class="legend" id="planLegend"></div>
@@ -377,11 +317,10 @@
     <div class="view-panel" id="tab-facade">
       <div class="scroll-pad">
         <div class="facade-card">
-          <h2>مراجعة الواجهات — 3 جولات مقارنة مع القطاعات (FACADE REVIEW)</h2>
-          <p>مقارنة تلقائية بين الواجهة الشمالية والجنوبية والشرقية والغربية والسطح عبر Passes 1 / 2 / 3.</p>
+          <h2>إسقاط رأسي للوحة <select class="mini" id="axis"><option value="0">X</option><option value="1">Y</option></select></h2>
+          <p id="projectionInfo"></p>
           <svg id="facadeSvg" viewBox="0 0 1100 260" style="width:100%;height:auto;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px"></svg>
         </div>
-        <div class="pass-grid" id="passCards"></div>
       </div>
     </div>
 
@@ -400,7 +339,7 @@
           <label style="font-size:11px;color:var(--muted)">تكبير:</label>
           <input type="range" id="zoom3d" min="0.5" max="2.4" step="0.05" value="1.05" class="scrubber">
         </div>
-        <div class="legend"><span>اسحب للتدوير • المبنى يتبني من نفس عناصر Event Log</span></div>
+        <div class="legend"><span>اسحب للتدوير • الارتفاعات والتسليح تقديرية حسب إعدادات النموذج</span></div>
       </div>
     </div>
 
@@ -415,7 +354,7 @@
               <p style="margin:2px 0 0;font-size:11px;color:var(--muted)">قواعد، لبشة، خوازيق، أشاير، أعمدة، حوائط، كانات داخلية، كمرات (بسيطة/مستمرة/مائلة/متغيرة)، بلاطات، هوردي، رامب + BBS + pyRevit</p>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button class="btn btn-primary" onclick="rftPrepare()">⚡ Prepare مشروع كامل</button>
+              <button class="btn btn-primary" onclick="rftPrepare()">تقدير التسليح من اللوحة</button>
               <button class="btn" onclick="rftAction('inner_stirrups')">+ كانات داخلية</button>
               <button class="btn" onclick="rftAction('lap_splice',{stock_length:12,lap_factor:50})">Lap Splice & Stagger</button>
               <button class="btn" onclick="rftAction('cancel_lap')">إلغاء الوصلات</button>
@@ -565,25 +504,23 @@
       </div>
     </div>
 
-    <!-- Bottom Unified PROJECT CHAT Dock (shown on simulation tabs) -->
+    <!-- Bottom Unified أوامر المشروع Dock (shown on simulation tabs) -->
     <div class="chat-dock" id="chatDock">
       <div class="chat-head">
         <div style="display:flex;align-items:center;gap:8px">
-          <b>PROJECT CHAT</b>
+          <button id="managerBtn" class="btn btn-primary">المدير والمهام</button>
           <span class="badge on" id="chatConnBadge">المكتب المحلي</span>
         </div>
         <div class="chat-tools">
           <select class="mini" id="templateSel" title="طريقة تواصل الوكلاء">
-            <option value="round_table">نقاش جماعي (الكل يكلم بعض)</option>
-            <option value="leader">قائد يوزّع المهام</option>
-            <option value="sequential">تسلسلي (تسليم @)</option>
-            <option value="exec_review">منفّذ + مراجع</option>
+            <option value="auto">تلقائي</option>
+            <option value="manager">المدير</option>
+            <option value="direct">أدوات مباشرة</option>
             <option value="mention">@mention فقط</option>
           </select>
           <button class="btn" id="uploadBtn">📎 رفع DXF/DWG</button>
           <input type="file" id="fileInput" accept=".dxf,.dwg" hidden>
           <button class="btn" id="boqBtn">حصر + مقايسة</button>
-          <button class="btn" id="demoPlan">لوحة تجريبية</button>
           <a id="downloadExport" class="btn" style="display:none">تنزيل التصدير</a>
           <a class="btn" id="getManifest" href="/download/manifest" style="display:none">Manifest</a>
           <a class="btn" id="getDWG" href="/download/dwg" style="display:none">DWG</a>
@@ -604,11 +541,11 @@
           <a class="btn" id="dlExcel" href="/download/excel" style="display:none;text-decoration:none">⬇ Excel</a>
         </div>
       </div>
-      <div class="chat-body" id="chatBody"></div>
-      <div class="mention-strip" id="mentionStrip"></div>
+      <section hidden id="taskBoard"></section><div class="chat-body" id="chatBody"></div>
       <form class="composer-bar" id="chatForm">
-        <input type="text" id="chatInput" placeholder="اكتب أمرك للفريق… مثلاً: راجعوا الواجهة الشمالية وحددوا التعارضات مع الأعمدة أو @walls @review" autocomplete="off">
-        <button class="btn btn-dark" type="submit">إرسال للفريق</button>
+        <select id="recipient" class="mini" aria-label="اختيار وكيل" onchange="if(this.value)insertMention(this.value);this.value=''"><option value="">@</option></select>
+        <input type="text" id="chatInput" placeholder="حصر وتسعير اللوحة، عدد الأعمدة، صدر PDF، أو اختر وكيلًا من @" autocomplete="off">
+        <button class="btn btn-primary" type="submit">إرسال</button>
       </form>
     </div>
 
@@ -621,7 +558,7 @@
   <button class="mnav-btn" data-mtab="facade" onclick="mobSwitch('facade')"><span class="ico">🏢</span>الواجهات</button>
   <button class="mnav-btn" data-mtab="view3d" onclick="mobSwitch('view3d')"><span class="ico">🧊</span>3D</button>
   <button class="mnav-btn" data-mtab="rft" onclick="mobSwitch('rft')"><span class="ico">🔩</span>RFT</button>
-  <button class="mnav-btn" data-mtab="agents" onclick="mobToggleAgents()"><span class="ico">🤖</span>الوكلاء</button>
+  <button class="mnav-btn" onclick="window.peopleHome()"><span class="ico">☰</span>المحادثات</button>
   <button class="mnav-btn" data-mtab="connections" onclick="mobSwitch('connections')"><span class="ico">🔗</span>الربط</button>
 </nav>
 
@@ -647,12 +584,8 @@ let SIM_IDX = 0;
 let SIM_PLAYING = true;
 let SIM_SPEED = 1;
 let SIM_TIMER = null;
-let SIM_SOURCE = 'dxf';
-let SIM_CHAT_EMITTED = new Set();
 let LIVE_SEEN_IDS = new Set();
 let LAST_MSG_ID = 0;
-let ACTIVE_AGENT = null;
-let TOTAL_MSGS = 0;
 
 let ROT = {x: -0.78, z: 0.55, zoom: 1.05, dragging: false, lx: 0, ly: 0};
 
@@ -675,49 +608,12 @@ function switchTab(name){
   $$('.view-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
   $('#chatDock').style.display = (name === 'connections') ? 'none' : 'flex';
   if(name === 'plan') setTimeout(fitCanvases, 30);
-  if(name === 'view3d') setTimeout(drawMain3D, 30);
+  if(name === 'view3d') setTimeout(fitCanvases, 30);
   if(name === 'facade') renderFacade();
   if(name === 'rft') loadRftState();
   if(name === 'connections') loadConnections();
 }
 $$('.tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
-
-/* ================= Agents Rail ================= */
-function renderRail(){
-  const rail = $('#agentRail');
-  const groups = [
-    {key:'trade', title:'TRADES'},
-    {key:'bim',   title:'BIM'},
-    {key:'core',  title:'CORE'},
-    {key:'cloud', title:'CLOUD'},
-    {key:'cli',   title:'CLI'},
-    {key:'custom',title:'CUSTOM'},
-  ];
-  let html = `<div class="rail-title">AGENTS</div>`;
-  for(const g of groups){
-    const items = ROSTER.filter(a => (a.group || 'custom') === g.key);
-    if(!items.length) continue;
-    html += `<div class="rail-sep"></div>`;
-    for(const a of items){
-      const st = a.bridge_status || a.status || 'idle';
-      const activeCls = ACTIVE_AGENT === a.id ? 'active' : '';
-      const workCls = st === 'working' ? 'working' : '';
-      html += `
-        <div class="agent-node ${activeCls} ${workCls}" title="${esc(a.label)} ${esc(profile(a))} — ${esc(a.role||'')}\nاضغط لذكر @${esc(a.id)}" onclick="insertMention('${esc(a.id)}')">
-          <span class="status-dot ${esc(st)}"></span>
-          <div class="agent-circle" style="background:${esc(a.color||'#334155')}">${esc((a.code||a.id).slice(0,4))}</div>
-          <div class="agent-code">${esc(a.code || a.id)}</div>
-        </div>`;
-    }
-  }
-  rail.innerHTML = html;
-
-  // Quick @mention chips
-  const quick = ROSTER.slice(0, 18);
-  $('#mentionStrip').innerHTML = quick.map(a =>
-    `<button type="button" class="mchip" onclick="insertMention('${esc(a.id)}')">@${esc(a.id)}</button>`
-  ).join('');
-}
 
 function profile(a){
   if (!a.bridge_status) return '';
@@ -729,19 +625,16 @@ function insertMention(id){
   inp.focus();
 }
 
-/* ================= Unified PROJECT CHAT ================= */
+/* ================= Unified أوامر المشروع ================= */
 function appendChatMessage(fromId, toId, text, ts, opts={}){
   const box = $('#chatBody');
   const div = document.createElement('div');
   div.className = 'cmsg ' + (opts.isErr ? 'is-err' : (fromId === 'user' ? 'is-user' : (fromId === 'system' ? 'is-sys' : '')));
-  if(fromId === 'system'){
-    div.innerHTML = `<span class="ctext">${esc(text).replace(/@[\w\u0600-\u06ff-]+/g,'<mark>$&</mark>')}</span><span class="ctime">${esc(ts||'')}</span>`;
-  } else {
+  {
     const f = agentInfo(fromId);
     const t = toId ? agentInfo(toId) : null;
     const fCol = fromId === 'user' ? '#0E7C66' : (f.color || '#334155');
-    const sender = f.category === "cloud" || f.category === "local" ? f.label : f.code;
-    const route = t ? `${esc(sender || fromId)} → ${esc(t.code || toId)}` : esc(sender || fromId);
+    const route=esc(teamName(fromId))+' ← '+esc(teamName(toId||'user'));
     div.innerHTML = `
       <span class="cdot" style="background:${esc(fCol)}"></span>
       <span class="croute">${route}</span>
@@ -750,45 +643,38 @@ function appendChatMessage(fromId, toId, text, ts, opts={}){
   }
   box.appendChild(div);
   box.scrollTop = box.scrollHeight;
-  TOTAL_MSGS++;
-  $('#kpiMessages').textContent = TOTAL_MSGS;
 }
 
 /* ================= Simulation Loader & Replay Engine ================= */
-async function loadSim(source='dxf'){
-  SIM_SOURCE = source;
+let sceneVersion=0;
+async function loadSim(){
+  const version=++sceneVersion;
+  let d;
   try{
-    const r = await fetch('/api/sim/events?source=' + encodeURIComponent(source));
-    const d = await r.json();
-    const blank=!d.ok;
-    for(const c of $$('.replay-controls button:not(#srcToggleBtn),#scrubber'))c.disabled=blank;
-    $('.inset-3d').hidden=blank;
-    if(blank){
-      SIM=null;
-      $('#planCanvas').onclick=null;
-      $('#floorHeading').textContent='ERTH';
-      $('#floorSub').textContent=d.error;
-      $('#planLegend').replaceChildren();
-      $('#kpiElements').textContent='0';
-      $('#playPauseBtn').textContent='▶ تشغيل';
-      renderFacade();
-      clearInterval(SIM_TIMER);
-      $('#projTitle').textContent=d.error;
-      $('#curElLabel').textContent=d.error;
-      $('#srcToggleBtn').textContent='عرض مثال توضيحي';
-      for(const c of [$('#planCanvas'),$('#main3d')])c?.getContext('2d')?.clearRect(0,0,c.width,c.height);
-      return;
-    }
-    SIM = d;
-    $('#floorSub').textContent=source==='showcase'?'مثال توضيحي':'اضغط على أي عنصر لعرض بياناته';
-    $('#projTitle').textContent = String(d.title || 'ERTH · 12 وكيل تخصصي + REVIT · موديل واحد').replace(/BUILDING\s*4/ig, 'ERTH');
-    $('#floorHeading').textContent = d.floor || 'GROUND FLOOR';
-    $('#scrubber').max = Math.max(0, d.elements.length);
-    $('#srcToggleBtn').textContent = 'المصدر: ' + (source === 'showcase' ? 'مثال · العودة للوحة' : 'عرض مثال توضيحي');
-    renderLegend();
-    renderFacade();
-    restartSim();
-  }catch(e){$('#curElLabel').textContent="تعذر تحميل المعاينة"}
+    d=await (await fetch('/api/sim/events',{cache:'no-store'})).json();
+  }catch{d={error:'تعذر تحميل اللوحة'}}
+  if(version!==sceneVersion)return;
+  clearInterval(SIM_TIMER);
+  SIM=d.ok?d:null;
+  SIM_IDX=0;
+  SIM_PLAYING=false;
+  for(const c of $$('#tab-plan .replay-controls button,#scrubber,#boqBtn,#exportSel')) c.disabled=!SIM;
+  $('.inset-3d').hidden=!SIM;
+  $('#emptyPlan').hidden=!!SIM;
+  $('#projTitle').textContent=SIM?.title||'المكتب الفني';
+  $('#floorHeading').textContent=SIM?'المسقط':'';
+  $('#floorSub').textContent=SIM?(SIM.insunits?'اضغط على عنصر لعرض بياناته':'الوحدات غير محددة · تحقق من مقياس الرسم'):'';
+  $('#planLegend').replaceChildren();
+  $('#scrubber').max=SIM?.elements.length||0;
+  for(const cv of [$('#planCanvas'),$('#main3d'),$('#mini3d')])cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
+  $('#planCanvas').onclick=null;
+  fitCanvases();
+  renderLegend();
+  renderFacade();
+  seek(SIM?.elements.length||0);
+  if(!SIM)$('#curElLabel').textContent=d.error;
+  RFT_SELECTED=null;
+  if($('#tab-rft').classList.contains('active'))loadRftState();
 }
 
 function renderLegend(){
@@ -801,62 +687,25 @@ function renderLegend(){
   ).join('');
 }
 
-function restartSim(){
-  if(SIM_TIMER) clearInterval(SIM_TIMER);
-  SIM_IDX = 0;
-  SIM_CHAT_EMITTED = new Set();
-  SIM_PLAYING = true;
-  $('#playPauseBtn').textContent = '⏸ إيقاف';
-  $('#kpiElements').textContent = '0';
-  $('#kpiPass').textContent = '1';
-  $('#kpiErrors').textContent = '0';
-  $('#kpiErrors').className = 'val ok';
-  startSimLoop();
-}
-
-function startSimLoop(){
-  if(SIM_TIMER) clearInterval(SIM_TIMER);
-  SIM_TIMER = setInterval(() => {
-    if(!SIM || !SIM_PLAYING) return;
-    const stepCount = SIM_SPEED;
-    for(let i = 0; i < stepCount; i++){
-      if(SIM_IDX >= SIM.elements.length){
-        SIM_PLAYING = false;
-        $('#playPauseBtn').textContent = '▶ إعادة';
-        ACTIVE_AGENT = null;
-        renderRail();
-        drawAllViews();
-        break;
-      }
-      advanceOne();
-    }
-  }, 110);
-}
-
-function advanceOne(){
-  if(!SIM || SIM_IDX >= SIM.elements.length) return;
-  const el = SIM.elements[SIM_IDX];
-  ACTIVE_AGENT = el.agent;
-  // Emit linked chat event if any
-  for(const ce of (SIM.chat_events || [])){
-    if(ce.at_idx === SIM_IDX && !SIM_CHAT_EMITTED.has(ce.at_idx)){
-      SIM_CHAT_EMITTED.add(ce.at_idx);
-      const t = new Date().toTimeString().slice(0,8);
-      appendChatMessage(ce.from, ce.to, `[مثال توضيحي] [#${ce.element_id}] ${ce.text}`, t, {isErr: ce.is_err});
-    }
-  }
-  SIM_IDX++;
-  $('#scrubber').value = SIM_IDX;
-  $('#kpiElements').textContent = SIM_IDX;
-  $('#kpiPass').textContent = el.pass || 1;
-  if(el.is_err){
-    const curE = parseInt($('#kpiErrors').textContent||'0',10) + 1;
-    $('#kpiErrors').textContent = curE;
-    $('#kpiErrors').className = 'val err';
-  }
-  $('#curElLabel').textContent = `#${el.id} — ${el.label || el.kind} (${agentInfo(el.agent).code})`;
-  renderRail();
+function seek(n){
+  SIM_IDX=Math.min(n,SIM?.elements.length||0);
+  const done=SIM_IDX===(SIM?.elements.length||0);
+  if(done){clearInterval(SIM_TIMER);SIM_PLAYING=false}
+  $('#playPauseBtn').textContent=SIM_PLAYING?'إيقاف مؤقت':done&&SIM?'إعادة التشغيل':'تشغيل';
+  $('#scrubber').value=SIM_IDX;
+  $('#kpiElements').textContent=SIM?SIM_IDX+' / '+SIM.elements.length:'0';
+  const el=SIM?.elements[SIM_IDX-1];
+  $('#curElLabel').textContent=el?el.id+' · '+el.label+(el.kind==='rebar'?' · تقديري':''):'';
   drawAllViews();
+}
+function playback(action,n){
+  if(!SIM)return;
+  clearInterval(SIM_TIMER);
+  SIM_PLAYING=action==='restart'||action==='play';
+  if(action==='restart'||(action==='play'&&SIM_IDX===SIM.elements.length))n=0;
+  if(action==='step')n=SIM_IDX+1;
+  seek(n??SIM_IDX);
+  if(SIM_PLAYING)SIM_TIMER=setInterval(()=>seek(SIM_IDX+SIM_SPEED),110);
 }
 
 function drawAllViews(){
@@ -922,31 +771,6 @@ function drawPlan(){
     dialog.querySelector('button').onclick=()=>dialog.close();
     dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
   };
-  // Layer 1: Slabs / Rooms / Furniture fills
-  for(const el of list){
-    if(el.kind === 'slab' || el.kind === 'room' || el.kind === 'furn'){
-      if(!el.pts || el.pts.length < 3) continue;
-      ctx.beginPath();
-      ctx.moveTo(X(el.pts[0][0]), Y(el.pts[0][1]));
-      for(let i=1; i<el.pts.length; i++) ctx.lineTo(X(el.pts[i][0]), Y(el.pts[i][1]));
-      ctx.closePath();
-      ctx.fillStyle = el.fill || KIND_COLOR[el.kind] || '#FEF3C7';
-      ctx.fill();
-      ctx.strokeStyle = el.stroke || '#94A3B8';
-      ctx.lineWidth = Math.max(1, (el.kind === 'slab' ? 1.5 : 0.9) * dpr);
-      ctx.stroke();
-      if(el.kind === 'room' && el.label){
-        const cx = el.pts.reduce((s,p)=>s+p[0],0)/el.pts.length;
-        const cy = el.pts.reduce((s,p)=>s+p[1],0)/el.pts.length;
-        ctx.fillStyle = '#475569';
-        ctx.font = `700 ${Math.max(8, Math.round(0.85 * sc))}px Cairo, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(el.label, X(cx), Y(cy));
-      }
-    }
-  }
-
   // Layer 2: Structural lines, walls, curtain walls, stairs, HVAC, facade
   for(const el of list){
     if(el.pts && el.pts.length === 2){
@@ -967,52 +791,16 @@ function drawPlan(){
       const [px, py] = el.pts[0];
       const cx = X(px), cy = Y(py);
       if(el.kind === 'column'){
-        const s = Math.max(5 * dpr, (el.thick || 0.55) * sc);
-        ctx.fillStyle = el.is_err ? '#DC2626' : '#0F172A';
-        ctx.fillRect(cx - s/2, cy - s/2, s, s);
-      } else if(el.kind === 'door'){
-        const rad = Math.max(7 * dpr, (el.radius || 1.2) * sc);
-        const a0 = -((el.ang || 0) * Math.PI / 180);
-        ctx.strokeStyle = '#16A34A';
-        ctx.lineWidth = 1.6 * dpr;
-        ctx.beginPath();
-        ctx.arc(cx, cy, rad, a0, a0 + Math.PI / 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + Math.cos(a0) * rad, cy + Math.sin(a0) * rad);
-        ctx.stroke();
+        const w=Math.max(4*dpr,el.dimensions.width*sc),h=Math.max(4*dpr,el.dimensions.depth*sc);
+        ctx.fillStyle='#0F172A';ctx.fillRect(cx-w/2,cy-h/2,w,h);
        } else if(el.kind==='rebar'){
         ctx.beginPath(); ctx.arc(cx,cy,3*dpr,0,Math.PI*2);
         ctx.fillStyle='#d94632'; ctx.fill();
-      } else if(el.kind === 'plumb'  || el.kind === 'elec'){
-        const r = Math.max(4 * dpr, 0.42 * sc);
-        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fillStyle = el.fill || KIND_COLOR[el.kind];
-        ctx.fill();
-        ctx.strokeStyle = el.stroke || '#0F172A';
-        ctx.lineWidth = 1.2 * dpr;
-        ctx.stroke();
+      } else {
+        ctx.fillStyle=KIND_COLOR[el.kind]||'#64748b';
+        ctx.beginPath();ctx.arc(cx,cy,4*dpr,0,2*Math.PI);ctx.fill();
       }
     }
-  }
-
-  // Layer 4: Floating Trade Pills (like the video)
-  const pct = SIM.elements.length ? (SIM_IDX / SIM.elements.length) : 0;
-  for(const pill of (SIM.pills || [])){
-    if(pct < pill.at_pct) continue;
-    const px = X(pill.x), py = Y(pill.y);
-    ctx.font = `700 ${9.5 * dpr}px Cairo, sans-serif`;
-    const tw = ctx.measureText(pill.text).width + 14 * dpr;
-    const th = 16 * dpr;
-    ctx.fillStyle = pill.color;
-    ctx.beginPath();
-    ctx.roundRect(px - tw/2, py - th/2, tw, th, th/2);
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(pill.text, px, py + 0.5);
   }
 
   // Animated drawing cursor on active element
@@ -1027,7 +815,7 @@ function drawPlan(){
       ctx.beginPath(); ctx.arc(cx, cy, 4.5 * dpr, 0, Math.PI * 2);
       ctx.fillStyle = '#F59E0B'; ctx.fill();
       ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
-      ctx.fillStyle="#123d39";ctx.font="bold "+13*dpr+"px Cairo";ctx.fillText(cur.agent,cx,cy-14*dpr);
+      ctx.fillStyle="#123d39";ctx.font="bold "+13*dpr+"px Cairo";ctx.fillText(cur.id,cx,cy-14*dpr);
       ctx.restore();
     }
   }
@@ -1045,20 +833,21 @@ function render3DCanvas(cv, isMini=false){
   const [x0, y0, x1, y1] = SIM.extents || [0,0,100,50];
   const cxm = (x0+x1)/2, cym = (y0+y1)/2;
   const dw = Math.max(x1-x0, 1), dh = Math.max(y1-y0, 1);
-  const sc = Math.min(W/dw, H/dh) * (isMini ? 0.68 : 0.65 * ROT.zoom);
+  const height=SIM.elements.reduce((m,e)=>Math.max(m,e.z1),0);
+  const sc=Math.min(W/Math.hypot(dw,dh),H/(Math.hypot(dw,dh)+height))*(isMini?.9:.85*ROT.zoom);
 
   const cz = Math.cos(isMini ? 0.52 : ROT.z), sz = Math.sin(isMini ? 0.52 : ROT.z);
   const cx = Math.cos(isMini ? -0.82 : ROT.x), sx = Math.sin(isMini ? -0.82 : ROT.x);
   const P = (x, y, z) => {
     const dx = x - cxm, dy = y - cym;
     const x1p = dx*cz - dy*sz, y1p = dx*sz + dy*cz;
-    const y2p = y1p*cx - z*sx;
+    const y2p = y1p*cx - (z-height/2)*sx;
     return [W/2 + x1p*sc, H/2 - y2p*sc];
   };
 
   const list = SIM.elements.slice(0, SIM_IDX);
   for(const el of list){
-    const z0 = el.z0 || 0, z1 = el.z1 || 3.2;
+    const z0 = el.z0 || 0, z1 = el.z1;
     if(el.kind === 'slab' || el.kind === 'room'){
       if(el.pts.length < 3) continue;
       ctx.beginPath();
@@ -1083,10 +872,10 @@ function render3DCanvas(cv, isMini=false){
       ctx.strokeStyle = el.stroke || KIND_COLOR[el.kind] || '#334155';
       ctx.lineWidth = isMini ? 0.8 : 1.3;
       ctx.stroke();
-    } else if(el.pts.length === 1 && el.kind === 'column'){
+    } else if(el.pts.length === 1){
       const p = el.pts[0];
-      const a = P(p[0],p[1],0), b = P(p[0],p[1],z1);
-      ctx.strokeStyle = '#0F172A'; ctx.lineWidth = isMini ? 1.5 : 3;
+      const a = P(p[0],p[1],z0), b = P(p[0],p[1],z1);
+      ctx.strokeStyle = KIND_COLOR[el.kind]||'#0F172A'; ctx.lineWidth = isMini ? 1.5 : 3;
       ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
     }
   }
@@ -1107,56 +896,28 @@ window.addEventListener('pointermove', e => {
 });
 $('#zoom3d').addEventListener('input', e => { ROT.zoom = parseFloat(e.target.value); drawMain3D(); });
 
-/* ================= Facade Review Tab (SVG Elevation + Pass 1/2/3) ================= */
+$('#axis').onchange=renderFacade;
 function renderFacade(){
-  const svg = $('#facadeSvg');
-  if(!svg) return;
-  // Architectural elevation inspired by Building 4
-  let s = `
-    <rect x="0" y="218" width="1100" height="42" fill="#E2E8F0"/>
-    <rect x="60" y="68" width="180" height="150" fill="#1E293B"/>
-    <rect x="240" y="54" width="320" height="164" fill="#1E3A5F"/>
-    <polygon points="240,54 310,54 275,218 240,218" fill="#B48A4E"/>
-    <rect x="560" y="62" width="320" height="156" fill="#0F294A"/>
-    <rect x="880" y="72" width="160" height="146" fill="#E8E4D9"/>
-    <rect x="60" y="56" width="980" height="14" fill="#334155"/>
-  `;
-  // Left recessed window louvers
-  for(let i=0;i<7;i++) s += `<rect x="${76+i*22}" y="94" width="12" height="114" fill="#CBD5E1"/>`;
-  // Center glass curtain wall bays
-  for(let i=0;i<14;i++) s += `<rect x="${578+i*21}" y="118" width="13" height="90" fill="#BAE6FD" opacity="0.9"/>`;
-  // Right limestone diagonal fins
-  for(let i=0;i<6;i++) s += `<polygon points="${896+i*22},72 ${906+i*22},72 ${916+i*22},218 ${906+i*22},218" fill="#FFFFFF"/>`;
-  // Door portal
-  s += `<rect x="440" y="156" width="60" height="62" fill="#BAE6FD" stroke="#B48A4E" stroke-width="3"/>`;
-  s += `<rect x="710" y="160" width="44" height="58" fill="#334155"/>`;
-  s += `<text x="550" y="34" text-anchor="middle" font-family="Cairo" font-size="14" font-weight="700" fill="#0F172A">SOUTH / WEST ELEVATION — 157 عنصر واجهة في الموديل</text>`;
-  svg.innerHTML = s;
-
-  const passes = (SIM && SIM.facade_passes) || [];
-  $('#passCards').innerHTML = passes.map(p => `
-    <div class="pass-card">
-      <h3>PASS ${p.pass} · ${esc(p.build)}</h3>
-      <div class="sub">${esc(p.subtitle)}</div>
-      <table class="ptable">
-        <thead><tr><th>الواجهة</th><th>متطابق</th><th>مفقود</th><th>زيادة</th></tr></thead>
-        <tbody>
-          ${p.rows.map(r => `<tr>
-            <td>${esc(r.face)}</td>
-            <td class="num-ok">${r.matches}</td>
-            <td class="${r.misses?'num-err':''}">${r.misses}</td>
-            <td class="${r.extras?'num-warn':''}">${r.extras}</td>
-          </tr>`).join('')}
-          <tr class="tot">
-            <td>الإجمالي</td>
-            <td class="num-ok">${p.totals.matches}</td>
-            <td class="${p.totals.misses?'num-err':''}">${p.totals.misses}</td>
-            <td class="${p.totals.extras?'num-warn':''}">${p.totals.extras}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  `).join('');
+  const svg=$('#facadeSvg'), axis=Number($('#axis').value);
+  const rows=SIM?.elements.filter(e=>['wall','column','window','door'].includes(e.kind))||[];
+  svg.replaceChildren();
+  $('#projectionInfo').textContent=!SIM?'ارفع لوحة لعرض الإسقاط':!rows.length?'لا توجد حوائط أو أعمدة أو فتحات معروفة':
+    SIM.title+' · '+rows.length+' عنصرًا · الارتفاعات وأبعاد البلوكات تقديرية من إعدادات النموذج. يعرض الإسقاط كل الأعماق.';
+  if(!rows.length)return;
+  const origin=SIM.extents[axis],span=SIM.extents[axis+2]-origin;
+  const height=rows.reduce((h,e)=>Math.max(h,e.z1),1);
+  const scale=Math.min(980/Math.max(1,span+1),208/height);
+  rows.sort((a,b)=>Number(['door','window'].includes(a.kind))-Number(['door','window'].includes(b.kind)));
+  for(const el of rows){
+    const x=el.pts[0][axis],end=el.pts[1]?.[axis];
+    const width=end===undefined?(axis&&el.kind==='column'?el.dimensions.depth:el.dimensions.width):Math.abs(x-end);
+    const start=end===undefined?x-width/2:Math.min(x,end);
+    const rect=document.createElementNS(svg.namespaceURI,'rect');
+    const attrs={x:550+(start-origin-span/2)*scale,y:234-el.z1*scale,width:Math.max(1,width*scale),height:(el.z1-el.z0)*scale,fill:KIND_COLOR[el.kind],opacity:.72,stroke:'#334155'};
+    for(const [key,val] of Object.entries(attrs))rect.setAttribute(key,val);
+    const title=document.createElementNS(svg.namespaceURI,'title');
+    title.textContent=el.id+' · '+el.name;rect.append(title);svg.append(rect);
+  }
 }
 
 /* ================= Connections Hub ================= */
@@ -1220,14 +981,15 @@ async function loadConnections(){
   }).join('');
 
   // Per-agent matrix
-  $('#matrixBody').innerHTML = d.roster.filter(a => a.kind !== 'cli').map(a => `
+  $('#matrixBody').innerHTML = d.roster.filter(a => a.kind !== 'cli' && a.kind !== 'system').map(a => `
     <tr>
       <td><b>${esc(a.label)}</b></td>
       <td dir="ltr"><code>${esc(a.code || a.id)}</code></td>
       <td><span class="badge off">${esc(a.kind)}</span></td>
       <td>
         <select id="ap-${a.id}">
-          <option value="">(الافتراضي)</option>
+          <option value="">غير مربوط</option>
+          ${a.group==='trade'||a.group==='core'?`<option value="quantity_local" ${a.provider==='quantity_local'?'selected':''}>حسابات اللوحة المحلية</option>`:''}
           ${d.providers.map(p => `<option value="${esc(p.id)}" ${(a.provider||'')===p.id?'selected':''}>${esc(p.label)}</option>`).join('')}
         </select>
       </td>
@@ -1266,7 +1028,8 @@ async function testProv(pid){
   const el = $(`#ptest-${pid}`);
   el.textContent = 'جاري الاختبار…';
   const mdl = $(`#pm-${pid}`) ? $(`#pm-${pid}`).value.trim() : '';
-  const r = await fetch('/api/config/test', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({provider:pid, model:mdl})});
+  if(!confirm('المدير · إرسال طلب اختبار إلى المزود؟'))return;
+  const r = await fetch('/api/config/test', {method:'POST', headers:approvalHeaders(), body:JSON.stringify({provider:pid, model:mdl})});
   const d = await r.json();
   el.style.color = d.ok ? '#059669' : '#DC2626';
   el.textContent = d.ok ? `متصل ✓ (${d.latency_ms} ms) — ${d.reply}` : `فشل: ${d.error}`;
@@ -1334,8 +1097,11 @@ async function loadRftState(){
   }catch(e){}
 }
 async function rftPrepare(){
+  if(RFT_STATE?.bars?.length&&!confirm('استبدال بنود الاستوديو بتقدير اللوحة؟'))return;
   const r = await fetch('/api/rft/prepare', {method:'POST'});
-  RFT_STATE = await r.json();
+  const data=await r.json();
+  if(!r.ok)return alert(data.error);
+  RFT_STATE=data;
   RFT_SELECTED = RFT_STATE.elements[0] ? RFT_STATE.elements[0].id : null;
   renderRft();
   pollState();
@@ -1368,7 +1134,8 @@ async function rftAction(op, extra={}){
   pollState();
 }
 async function rftExportBbs(){
-  const r = await fetch('/api/rft/export_bbs', {method:'POST'});
+  if(!confirm('المدير · اعتماد كتابة ملف BBS وpyRevit؟'))return;
+  const r = await fetch('/api/rft/export_bbs', {method:'POST',headers:approvalHeaders()});
   const d = await r.json();
   if(d.ok){
     $('#dlBbs').style.display = 'inline-block';
@@ -1410,7 +1177,7 @@ function renderRft(){
     <div style="padding:6px 8px;border:1px solid ${RFT_SELECTED===e.id?'var(--accent)':'var(--border)'};border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:${RFT_SELECTED===e.id?'var(--accent-soft)':'var(--surface-2)'}" onclick="RFT_SELECTED='${esc(e.id)}';renderRft()">
       <div><b>${esc(e.name)}</b><div style="font-size:10px;color:var(--muted)">${e.b}×${e.h}×${e.length}م • Ø${e.d_main}</div></div>
       <button class="btn" style="padding:2px 6px;font-size:10px" onclick="event.stopPropagation();rftAction('delete_element',{element_id:'${esc(e.id)}'})">×</button>
-    </div>`).join('') || '<div style="color:var(--muted);padding:8px">اضغط «⚡ Prepare مشروع كامل» أو أضف عنصرًا أعلاه.</div>';
+    </div>`).join('') || '<div style="color:var(--muted);padding:8px">اضغط «تقدير التسليح من اللوحة» أو أضف عنصرًا أعلاه.</div>';
 
   $('#rftBbsBody').innerHTML = RFT_STATE.bars.map(b => `
     <tr>
@@ -1446,7 +1213,7 @@ function drawRftCanvas(){
   const el = RFT_STATE.elements.find(e => e.id === RFT_SELECTED);
   if(!el){
     ctx.fillStyle = '#94A3B8'; ctx.font = `700 ${13*dpr}px Cairo, sans-serif`; ctx.textAlign='center';
-    ctx.fillText('اضغط «⚡ Prepare مشروع كامل» لعرض التسليح وتفاصيل الثني', W/2, H/2);
+    ctx.fillText('اضغط «تقدير التسليح من اللوحة» لعرض التسليح وتفاصيل الثني', W/2, H/2);
     return;
   }
   $('#rftCanvasTitle').textContent = `قطاع وتفاصيل ثني: ${el.name} — ${el.type_label}`;
@@ -1525,71 +1292,77 @@ function drawRftCanvas(){
 }
 
 /* ================= Controls & Server Polling ================= */
-$('#playPauseBtn').addEventListener('click', () => {
-  if(SIM && SIM_IDX >= SIM.elements.length){ restartSim(); return; }
-  SIM_PLAYING = !SIM_PLAYING;
-  $('#playPauseBtn').textContent = SIM_PLAYING ? '⏸ إيقاف' : '▶ تشغيل';
-});
-$('#restartBtn').addEventListener('click', restartSim);
-$('#stepBtn').addEventListener('click', () => { SIM_PLAYING = false; $('#playPauseBtn').textContent = '▶ تشغيل'; advanceOne(); });
+$('#playPauseBtn').onclick=()=>playback(SIM_PLAYING?'pause':'play');
+$('#restartBtn').onclick=()=>playback('restart');
+$('#stepBtn').onclick=()=>playback('step');
 $('#speedBtn').addEventListener('click', () => {
   SIM_SPEED = SIM_SPEED >= 5 ? 1 : SIM_SPEED + 1;
   $('#speedBtn').textContent = '×' + SIM_SPEED;
 });
-$('#scrubber').addEventListener('input', e => {
-  SIM_PLAYING = false;
-  $('#playPauseBtn').textContent = '▶ تشغيل';
-  SIM_IDX = parseInt(e.target.value, 10) || 0;
-  $('#kpiElements').textContent = SIM_IDX;
-  drawAllViews();
-});
-$('#srcToggleBtn').addEventListener('click', () => {
-  loadSim(SIM_SOURCE === 'showcase' ? 'dxf' : 'showcase');
-});
+$('#scrubber').oninput=e=>playback('pause',Number(e.target.value));
 
 $('#chatForm').addEventListener('submit', async e => {
   e.preventDefault();
   const text = $('#chatInput').value.trim();
   if(!text) return;
-  $('#chatInput').value = '';
-  const response = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, template: $('#templateSel').value})});
-  if (!response.ok) alert((await response.json()).error);
-  pollState();
-});
-$('#templateSel').addEventListener('change', e => {
-  fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:'__template__:'+e.target.value, template:e.target.value})});
+  try{
+    const body=JSON.stringify({text,template:$('#templateSel').value,drawing_id:SIM?.drawing_id||null});
+    const send=approval=>fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','X-ERTH-Approval':approval},body});
+    let response=await send(''),d=await response.json();
+    if(d.approval){
+      if(!confirm('المدير يطلب موافقتك · '+d.error+'؟'))return;
+      response=await send(d.approval);d=await response.json();
+    }
+    if(d.run)showBoard(true);
+    if(!response.ok)return alert(d.error);
+    if($('#chatInput').value.trim()===text)$('#chatInput').value='';
+    if(['play','pause','step','restart'].includes(d.action)&&SIM?.drawing_id===d.drawing_id){
+      switchTab('plan');playback(d.action);
+    }
+    if(d.action==='export')$('#downloadExport').dataset.kind=d.kind;
+    pollState();
+  }catch{alert('تعذر الاتصال بالمكتب')}
 });
 $('#uploadBtn').addEventListener('click', () => $('#fileInput').click());
 $('#fileInput').addEventListener('change', async e => {
   const f = e.target.files[0]; if(!f) return;
+  if((await (await fetch('/api/rft/state')).json()).bars?.length&&!confirm('رفع لوحة جديدة سيبدأ جلسة تسليح فارغة. هل حفظت البنود المطلوبة؟')){e.target.value='';return}
+  e.target.value='';
+  $('#uploadBtn').disabled=true;
+  $('#emptyPlan').disabled=true;
+  $('#uploadBtn').textContent='جارٍ تحليل اللوحة…';
+  try{
   const buf = new Uint8Array(await f.arrayBuffer());
   let bin = ''; for(let i=0; i<buf.length; i+=0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i+0x8000));
   const r = await fetch('/api/upload', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:f.name, data_base64:btoa(bin)})});
   const d = await r.json();
-  if(d.ok){
-    await fetch('/api/runfile', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({path:d.path})});
-    setTimeout(() => loadSim('dxf'), 1200);
-  }else alert(d.error);
+  if(!d.ok)return alert(d.error+' · لم يتم تغيير اللوحة الحالية');
+  switchTab('plan');
+  await loadSim();
+  await pollState();
+  }catch{alert('تعذر رفع الملف')}
+  finally{$('#uploadBtn').disabled=false;$('#emptyPlan').disabled=false;$('#uploadBtn').textContent='رفع DXF/DWG'}
 });
 $('#boqBtn').addEventListener('click', async () => {
-  const r=await fetch('/api/runfile',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-  if(!r.ok) alert('ارفع لوحة أولًا أو اختر اللوحة التجريبية.');
-});
-$('#demoPlan').addEventListener('click', async () => {
-  await fetch('/api/demo', {method:'POST'});
-  setTimeout(() => loadSim('dxf'), 1200);
+  if($('#templateSel').value!=='direct'){
+    $('#chatInput').value='حصر وتسعير اللوحة';$('#chatForm').requestSubmit();return;
+  }
+  if(!confirm('المدير · اعتماد كتابة Word وExcel؟'))return;
+  const r=await fetch('/api/runfile',{method:'POST',headers:approvalHeaders(),body:'{}'});
+  if(!r.ok) alert((await r.json()).error);
 });
 $('#exportSel').addEventListener('change', async e => {
   if(!e.target.value) return;
   const kind=e.target.value;
-  const res=await fetch('/api/export', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({kind:e.target.value})});
+  e.target.value='';if(!confirm('المدير · اعتماد كتابة ملف '+kind+'؟'))return;
+  const res=await fetch('/api/export', {method:'POST', headers:approvalHeaders(), body:JSON.stringify({kind})});
   if(!res.ok) return alert((await res.json()).error);
   $('#downloadExport').dataset.kind=kind;
   e.target.value = '';
 });
 async function dispatchApp(url){
   if(!confirm('اعتماد الكتابة (AutoCAD سيحفظ المستند الحالي باسم DWG جديد) في '+url.split('/')[2]+'؟')) return;
-  const result=await fetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-ERTH-Approval':'write'}, body:'{}'});
+  const result=await fetch(url, {method:'POST', headers:approvalHeaders(), body:'{}'});
   if(!result.ok) alert('تعذر اعتماد الكتابة');
 }
 
@@ -1598,14 +1371,15 @@ async function pollRoster(){
     const r = await fetch('/api/roster');
     const d = await r.json();
     ROSTER = d.roster || [];
-    if(d.template) $('#templateSel').value = d.template;
-    renderRail();
+    const picker=$('#recipient');
+    if(document.activeElement!==picker)picker.replaceChildren(new Option('@',''),...ROSTER.map(a=>new Option(a.label||a.id,a.id)));
   }catch(e){}
 }
 async function pollState(){
   try{
     const r = await fetch('/api/state');
     const d = await r.json();
+    if((d.drawing_id||null)!==(SIM?.drawing_id||null))await loadSim();
     for(const m of (d.messages || [])){
       if(m.id > LAST_MSG_ID && !LIVE_SEEN_IDS.has(m.id)){
         window.dispatchEvent(new CustomEvent('erth-message',{detail:m})); LIVE_SEEN_IDS.add(m.id);
@@ -1618,20 +1392,17 @@ async function pollState(){
     $('#getDWG').style.display=d.outputs?.dwg?'inline-block':'none';
     link.style.display=d.outputs?.[kind]?'inline-block':'none';
     if(kind) link.href='/download/'+kind;
-    if(d.outputs && d.outputs.word) $('#dlWord').style.display = 'inline-block';
-    if(d.outputs && d.outputs.excel) $('#dlExcel').style.display = 'inline-block';
+    $('#dlBbs').style.display=d.outputs?.bbs?'inline-block':'none';
+    $('#dlRftPy').style.display=d.outputs?.rft_revit?'inline-block':'none';
+    $('#dlWord').style.display=d.outputs?.word?'inline-block':'none';
+    $('#dlExcel').style.display=d.outputs?.excel?'inline-block':'none';
   }catch(e){}
 }
 
 /* ================= Mobile Nav + Touch Pinch/Pan + PWA SW ================= */
 function mobSwitch(tab){
-  document.body.classList.remove('mob-show-agents');
   $$('.mnav-btn').forEach(b => b.classList.toggle('active', b.dataset.mtab === tab));
   switchTab(tab);
-}
-function mobToggleAgents(){
-  const on = document.body.classList.toggle('mob-show-agents');
-  $$('.mnav-btn').forEach(b => b.classList.toggle('active', on && b.dataset.mtab === 'agents'));
 }
 
 // 1-finger Pan + 2-finger Pinch-to-Zoom for Plan & 3D canvases
@@ -1693,7 +1464,7 @@ window.addEventListener('resize', fitCanvases);
 (async () => {
   await pollRoster();
   fitCanvases();
-  await loadSim('dxf');
+  await loadSim();
   pollState();
   setInterval(pollState, 1600);
   setInterval(pollRoster, 4000);
@@ -1704,5 +1475,7 @@ window.addEventListener('resize', fitCanvases);
 <script src="/static/knowledge.js"></script>
 <link rel="stylesheet" href="/static/community.css">
 <script src="/static/community.js"></script>
+<link rel="stylesheet" href="/static/team.css">
+<script src="/static/team.js"></script>
 </body>
 </html>

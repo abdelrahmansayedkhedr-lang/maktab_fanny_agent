@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-from core import workspace_bridge as workspace
+from core import workspace_bridge as workspace, team
 from ai.guard import clean
 from concurrent.futures import ThreadPoolExecutor
 
@@ -31,7 +31,7 @@ STATE = {
     "status": {},            # agent_id -> idle|working|done|error
     "seq": 0,
     "lock": threading.Lock(),
-    "template": "round_table",
+    "template": "auto",
     "last_outputs": None,    # مسارات آخر تقرير
     "metrics": {"elements": 0, "pass": 1, "errors": 0},
 }
@@ -43,11 +43,13 @@ def _next_id():
 
 
 def emit(agent, kind, text, to_agent=None, element_id=None, pass_num=None, tldr="", stamp=None):
+    if agent not in ("user","manager","system") and kind not in ("provider","bridge"):
+        agent="system"
     with STATE["lock"]:
         msg = {
             "id": _next_id(),
             "agent": agent,
-            "to_agent": to_agent or "",
+            "to_agent": ("manager" if to_agent=="planner" else to_agent or ("manager" if agent=="user" else "user")),
             "kind": kind,
             "text": clean(text), "tldr": clean(tldr),
             "ts": stamp or time.strftime("%H:%M:%S"),
@@ -159,7 +161,15 @@ def default_roster():
             "connection_label": "سحابة — ربط مباشر هنا",
             "provider": None, "model": "", "role": note,
         })
+    roster = [a for a in roster if a["id"] not in ("planner","curtain")]
+    for aid,color in (("axes","#0D9488"),("report","#6366F1")):
+        roster.insert(0,dict(id=aid,color=color,kind="provider",group="trade",code=aid.upper(),provider="",model=""))
+    for a in roster:
+        if a["id"] in team.ROLES:
+            name,_,role,_=team.ROLES[a["id"]]
+            a.update(label="وكيل "+name,role=role,kind="provider")
     roster = _apply_assignments(roster)
+    roster.insert(0,dict(id="manager",label="المدير المركزي",role="إدارة المهام والقرارات",code="MANAGER",kind="system",group="core",color="#059669"))
     enrich(roster)
     return roster
 
@@ -181,181 +191,89 @@ def agent_label(agent_id):
 
 
 # ---------------- أداة المكتب الفني (الأيدي) ----------------
-def run_office_tool(file_path, emit_agent="survey"):
+def run_office_tool(file_path, emit_agent="survey", approved=None):
     """يشغّل خط الحصر الكامل على ملف DXF/DWG مع بث الخطوات للشات. يرجع ctx."""
     from core.boq import load_config
     from main import run_pipeline
     emit(emit_agent, "tool", f"بدء حصر اللوحة: {os.path.basename(file_path)}")
     cfg = load_config(os.path.join(HERE, "config.json"))
-    ctx = run_pipeline(file_path, OUT_DIR, cfg)
+    if approved is not None:
+        if STATE.get("drawing")!=file_path or team.evidence(file_path,STATE["plan"],"boq")!=approved:
+            raise ValueError("تغيرت المدخلات")
+    ctx = run_pipeline(file_path, output_dir(file_path), cfg)
+    if approved is not None and (ctx["rows"]!=approved["rows"] or STATE.get("drawing")!=file_path):
+        raise ValueError("تغيرت نتائج التسليم")
     for ln in ctx["log"]:
         emit(emit_agent, "tool", ln)
     meta = ctx["meta"]
     summary = (f"الحصر اكتمل: طول حوائط {meta['wall_len']} م، مباني صافي {dict((n, q) for n, q, u in ctx['items']).get('حوائط مباني (م2 صافي)', '?')} م2، "
                f"{meta['n_doors']} باب، {meta['n_windows']} نافذة، {meta['n_columns']} عمود. "
-               f"إجمالي المقايسة: {ctx['total']} ج.م")
+               f"تقدير المقايسة بأسعار الإعدادات: {ctx['total']} ج.م")
     if ctx.get("stair_items"):
         s = "؛ ".join(f"{n}: {q} {u}" for n, q, u in ctx["stair_items"])
         summary += f"\nحصر السلالم: {s}"
     emit(emit_agent, "result", summary)
-    STATE["last_outputs"] = {"word": ctx["word_path"], "excel": ctx["excel_path"]}
+    publish(file_path,word=ctx["word_path"],excel=ctx["excel_path"])
     return ctx
 
 
-def ask_provider(agent, text, context=""):
-    """يسأل مزود نموذج حقيقي مربوط بالوكيل — ممنوع أي رد مخترع أو Stub."""
-    from core.providers import load_env, load_assignments
+def deliver(drawing,data):
+    return run_office_tool(drawing,approved=data)
+
+
+def process_message(text, agents):
+    from core.local_agents import call_webhook_agent
     from ai.models import choose, complete
-    assign = load_assignments()
-    prov_id = (agent.get("provider") or assign.get("default_provider") or "").strip()
-    prov = choose(prov_id,load_env())
-    model_override = agent.get("model") or None
-    system = (
-        f"أنت «{agent['label']}» ({agent.get('code', agent['id'])}) داخل فريق مكتب فني هندسي متعدد الوكلاء.\n"
-        f"تخصصك: {agent.get('role', '')}\n"
-        "قواعد الفريق:\n"
-        "- اقرأ كلام زملائك في سياق المحادثة وابنِ عليه ولا تكرر ما قيل.\n"
-        "- لو احتجت مراجعة أو تسليم لوكيل آخر اذكره بـ @معرف (مثل @revit أو @walls أو @review).\n"
-        "- رد بالعربية الواضحة والمختصرة والعملية."
-    )
-    messages = []
-    if context:
-        messages.append({"role": "user", "content": "سياق المحادثة والمشروع الحالي:\n" + context})
-    messages.append({"role": "user", "content": text})
-    return complete(prov, messages, system, model_override), prov
-
-
-def _recent_transcript(limit=12):
-    with STATE["lock"]:
-        msgs = STATE["messages"][-limit:]
-    lines = []
-    for m in msgs:
-        if m["kind"] in ("result", "user"):
-            arrow = f" -> {m['to_agent']}" if m.get("to_agent") else ""
-            lines.append(f"[{m['agent']}{arrow}]: {m['text'][:350]}")
-    return "\n".join(lines)
-
-
-# ---------------- معالجة رسائل الشات ----------------
-def process_message(text, template):
-    """ينفّذ دورة المجموعة حسب القالب ويبث كل خطوة للشات بـ FROM -> TO."""
-    from core.group_modes import pick_agents
-    roster = default_roster()
-    ids = [a["id"] for a in roster if a["kind"] in ("provider", "tool", "cli") or a.get("webhook_url")]
-    all_ids = [a["id"] for a in roster]
-    mentioned = []
-    for m in re.findall(r"@([\w\-]+)", text):
-        low_m = m.lower()
-        for a in roster:
-            if (a["id"].lower() == low_m or a.get("code", "").lower() == low_m) and a["id"] not in mentioned:
-                mentioned.append(a["id"])
-
-    emit("system", "system", f"نمط التنسيق: {template} • جاري توجيه الرسالة للفريق…")
-    linked = workspace.profiles()
-    chosen = [aid for aid in pick_agents(text, template, ids, mentioned) if aid not in linked][:50]
-    completed,failed=[],[]
-
-    # @mentions للوكلاء الخارجيين (Muse/Instinct/hyv./Cue/Manus/Grok) عبر الجسر أو Webhook
-    try:
-        from core import bridge as _bridge
-        from core.local_agents import call_webhook_agent
-        for a in roster:
-            if a["id"] in linked:
-                continue
-            if a["kind"] == "cloud_only" and (a["id"] in mentioned or template == "round_table"):
-                if a.get("webhook_url"):
-                    emit(a["id"], "thinking", "إرسال عبر Webhook…", to_agent="planner")
-                    try:
-                        reply = call_webhook_agent(a["webhook_url"], {"agent": a["id"], "text": text, "context": _recent_transcript()})
-                        emit(a["id"], "result", reply[:3000], to_agent="user")
-                        set_status(a["id"], "done")
-                    except Exception as we:
-                        emit(a["id"], "error", f"Webhook فشل: {we}", to_agent="user")
-                        set_status(a["id"], "error")
-                    continue
-                if a["id"] in mentioned:
-                    with _bridge.LOCK:
-                        codes = [c for c, p in _bridge.PAIRINGS.items() if p["agent_id"] == a["id"]]
-                    if codes:
-                        _bridge.queue_message(codes[0], text, sender="user")
-                        emit("planner", "system",
-                             f"وصلت الرسالة إلى صندوق جسر @{a['id']} ({a['label']}) — سيرد فور قراءتها.",
-                             to_agent=a["id"])
-                    else:
-                        emit(a["id"], "system",
-                             f"غير مربوط بعد. افتح تبويب «الربط والنماذج» واضغط «ربط عبر جسر ERTH» بجانب {a['label']}.")
-    except Exception:
-        pass
-
-    for agent_id in mentioned:
-        if agent_id in linked:
-            status="متصل" if linked[agent_id]["connected"] else "في انتظار الربط"
-            emit("system","system",f"أُضيفت الرسالة إلى صندوق @{agent_id} · {status}")
-    if not chosen:
-        if not any(m in all_ids for m in mentioned):
-            emit("system", "system", "لم يُنده على أي وكيل. في وضع @mention اكتب @اسم_الوكيل (مثل @walls أو @planner أو @survey).")
-        return
-
-    # في وضع tool فقط لو طلب المستخدم صراحة تشغيل الحصر
-    run_boq_intent = any(k in text.lower() for k in ("احصر", "حصر", "مقايس", "survey", "boq", "شغّل", "تشغيل"))
-
-    for idx, aid in enumerate(chosen):
-        agent = next(a for a in roster if a["id"] == aid)
-        label = agent["label"]
-        prev_id = chosen[idx - 1] if idx > 0 else "user"
-        next_id = chosen[idx + 1] if idx + 1 < len(chosen) else "user"
-        if idx > 0:
-            emit(prev_id, "tool", f"تسليم المهمة لـ @{aid} ({label})", to_agent=aid)
-        set_status(aid, "working")
-        transcript = _recent_transcript()
+    from core import providers
+    for a in agents:
+        aid=a["id"]
+        set_status(aid,"working")
         try:
-            # لو للوكيل Webhook مخصص نستخدمه أولًا
-            if agent.get("webhook_url"):
-                from core.local_agents import call_webhook_agent
-                out = call_webhook_agent(agent["webhook_url"], {"agent": aid, "text": text, "context": transcript})
-                emit(aid, "result", out[:3000], to_agent=next_id)
-                set_status(aid, "done")
-            elif agent["kind"] == "tool" and aid == "survey" and run_boq_intent:
-                files = _recent_cad_files()
-                if not files:
-                    emit(aid, "result", "لا توجد لوحة DXF/DWG مرفوعة بعد. ارفع لوحة أو اضغط «تشغيل لوحة تجريبية».", to_agent=next_id)
-                else:
-                    WRITES.submit(run_office_tool,files[-1],emit_agent=aid).result()
-                set_status(aid, "done")
-            elif agent["kind"] == "cli":
-                if not agent.get("installed"):
-                    emit(aid, "error", f"{label}: غير مثبت على هذا الجهاز ({agent.get('cmd')} غير موجود في PATH).", to_agent=next_id)
-                    set_status(aid, "error")
-                else:
-                    emit(aid, "thinking", f"استدعاء {label} عبر {agent.get('cmd')} بمهلة 300 ثانية…", to_agent=next_id)
-                    from core.local_agents import run_cli_agent
-                    out = run_cli_agent(aid, text + ("\n\nسياق الفريق:\n" + transcript if transcript else ""))
-                    emit(aid, "result", out[:4000], to_agent=next_id)
-                    set_status(aid, "done")
+            if a.get("webhook_url"):
+                reply=call_webhook_agent(a["webhook_url"],{"agent":aid,"text":text})
+            elif aid in workspace.profiles():
+                workspace.owner_message(text,aid)
+                emit("manager","system","أُرسلت الرسالة إلى صندوق الجسر",to_agent=aid)
+                set_status(aid,"waiting")
+                continue
+            elif a.get("provider")=="quantity_local":
+                emit("manager","error","مزود حسابات فقط. استخدم أمر حصر وتسعير اللوحة",to_agent=aid)
+                set_status(aid,"error")
+                continue
+            elif a.get("provider"):
+                model=choose(a["provider"],providers.load_env())
+                reply=complete(model,[dict(role="user",content=text)],a["label"]+" · "+a["role"],a.get("model") or None)
             else:
-                # أي وكيل (provider أو tool في وضع نقاش) يستخدم الموديل المخصص له أو الافتراضي
-                emit(aid, "thinking", f"جاري التحليل والرد ({agent.get('provider') or 'غير مربوط'})…", to_agent=next_id)
-                out, prov = ask_provider(agent, text, context=transcript)
-                tag = f" [{prov.name}]"
-                emit(aid, "result", out + tag, to_agent=next_id)
-                set_status(aid, "done")
-        except Exception as e:
-            emit(aid, "error", f"خطأ: {e}", to_agent=next_id)
-            set_status(aid, "error")
-        with STATE["lock"]:
-            (completed if STATE["status"].get(aid)=="done" else failed).append(aid)
-    emit("system","system",f"ملخص الفريق · مكتمل {len(completed)} · لم يكتمل {len(failed)} " + " ".join("@"+a for a in failed))
+                raise ValueError
+            if not reply.strip(): raise ValueError
+            emit(aid,"provider",reply,to_agent="user")
+            set_status(aid,"done")
+        except Exception as exc:
+            emit("manager","error","تعذر استلام رد من المزود · "+type(exc).__name__,to_agent=aid)
+            set_status(aid,"error")
 
 
 def _recent_cad_files():
     active = STATE.get("drawing")
     if active and os.path.isfile(active):
         return [active]
-    if not os.path.isdir(UPLOAD_DIR):
-        return []
-    drawings = [os.path.join(UPLOAD_DIR,f) for f in os.listdir(UPLOAD_DIR)
-                if f.lower().endswith((".dxf",".dwg"))]
-    return sorted(drawings, key=os.path.getmtime)
+    return []
+
+
+def drawing_id(path):
+    return os.path.basename(os.path.dirname(path)) if path else None
+
+
+def output_dir(path):
+    folder = os.path.join(OUT_DIR, drawing_id(path))
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def publish(path, **outputs):
+    with STATE["lock"]:
+        if STATE.get("drawing") == path:
+            STATE["last_outputs"] = {**(STATE["last_outputs"] or {}), **outputs}
 
 
 # ---------------- HTTP ----------------
@@ -459,8 +377,15 @@ class Handler(BaseHTTPRequestHandler):
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             auth = self.headers.get("Authorization", "")
             status, result = workspace.request(self.command, path[8:], auth, query, body)
+            if status==200 and path=="/api/v1/inbox":
+                result["tasks"]=team.inbox(result["agent"])
+                if result["tasks"]:result["idle"]=False
+            if status==200 and result.get("taskId"):
+                if not team.answer(result["agent"],result["taskId"],body.get("reply")):
+                    return self._json({"error":"انتهت المهمة أو لم تُسند إليك"},409) or True
             if status == 200 and result.get("duplicate") is False:
-                emit(result["agent"], "result", body["text"], to_agent="user", tldr=body.get("tldr",""))
+                set_status(result["agent"],"done")
+                emit(result["agent"], "bridge", body["text"], to_agent="user", tldr=body.get("tldr",""))
             self._json(result, status)
         except (ValueError, TypeError):
             self._json({"error": "بيانات غير صالحة. لا ترسل المفاتيح في الرسائل."}, 400)
@@ -695,26 +620,25 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._send(404, "index.html غير موجود في مجلد static")
             return
+        if path == "/api/manager":
+            return self._json(dict(settings=team.settings(),roles=list(team.ROLES),run=team.snapshot()))
         if path == "/api/state":
             with STATE["lock"]:
                 self._json({
                     "messages": STATE["messages"][-400:],
                     "status": STATE["status"],
                     "template": STATE["template"],
-                    "outputs": STATE["last_outputs"],
+                    "outputs": STATE["last_outputs"], "drawing_id":drawing_id(STATE.get("drawing")),
                     "metrics": STATE["metrics"],
                 })
             return
         if path == "/api/sim/events":
-            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            source = (qs.get("source") or ["dxf"])[0]
             try:
-                from core.sim_replay import build_showcase_simulation, manifest_scene
-                if source=="showcase":
-                    return self._json(build_showcase_simulation())
-                if not _recent_cad_files():
+                from core.sim_replay import manifest_scene
+                files = _recent_cad_files()
+                if not files:
                     return self._json(dict(ok=False,error="ارفع لوحة DXF أو DWG لبدء المعاينة"))
-                self._json(manifest_scene(self._current_plan()))
+                self._json(dict(manifest_scene(self._current_plan(files[0])),drawing_id=drawing_id(files[0])))
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, 500)
             return
@@ -750,17 +674,24 @@ class Handler(BaseHTTPRequestHandler):
                 assign = load_assignments()
                 provs = build_providers()
                 for a in roster:
-                    eff = a.get("provider") or assign.get("default_provider")
+                    eff = a.get("provider")
                     if eff:
                         p = provs.get(eff)
                         a["effective_provider"] = eff
-                        a["provider_ready"] = bool(p and p.available())
+                        a["provider_ready"] = eff=="quantity_local" or bool(p and p.available())
                         a["provider_stub"] = bool(p and getattr(p, "is_stub", False))
             except Exception:
                 pass
+            active=team.snapshot()
             with STATE["lock"]:
                 for a in roster:
                     a["status"] = STATE["status"].get(a["id"], "idle")
+            if active:
+                for a in roster:
+                    assigned=[t for t in active["tasks"] if t["owner"]==a["id"]]
+                    if assigned:
+                        a["status"]=next((t["status"] for t in assigned if t["status"]=="working"),assigned[-1]["status"])
+                    if a["id"]=="manager":a["status"]=active["state"]
             self._json({"roster": roster, "template": STATE["template"]})
             return
         if path == "/api/outputs":
@@ -773,7 +704,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 files = _recent_cad_files()
                 if not files:
-                    self._json({"ok": False, "error": "لا توجد لوحة بعد — ارفع DXF/DWG أو شغّل اللوحة التجريبية"})
+                    self._json({"ok": False, "error": "لا توجد لوحة بعد — ارفع DXF/DWG"})
                     return
                 src = files[-1]
                 if src.lower().endswith(".dwg"):
@@ -809,16 +740,6 @@ class Handler(BaseHTTPRequestHandler):
             outs = STATE.get("last_outputs") or {}
             kind = path.split("/")[-1]
             target = outs.get(kind)
-            if kind == "bbs" and not target:
-                for cand in ("bbs_schedule.xlsx", "bbs_schedule.csv"):
-                    cp = os.path.join(OUT_DIR, cand)
-                    if os.path.exists(cp):
-                        target = cp
-                        break
-            if kind == "rft_revit" and not target:
-                cp = os.path.join(OUT_DIR, "rft_revit_build.py")
-                if os.path.exists(cp):
-                    target = cp
             if target and os.path.exists(target):
                 with open(target, "rb") as f:
                     data = f.read()
@@ -918,6 +839,36 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
+        approval=self.headers.get("X-ERTH-Approval")
+        if path in ("/api/export","/api/runfile","/api/rft/export_bbs","/api/revit/build","/api/cad/draw","/api/asd/send","/api/config/test"):
+            if approval!="write" or self.headers.get("Sec-Fetch-Site")=="cross-site":
+                return self._json({"error":"يلزم اعتماد المستخدم"},403)
+            if self.headers.get("X-ERTH-Drawing",drawing_id(STATE.get("drawing")) or "")!=(drawing_id(STATE.get("drawing")) or ""):
+                return self._json({"error":"تغيرت اللوحة"},409)
+        if path in ("/api/manager/settings","/api/manager/resolve","/api/manager/local"):
+            try:
+                if self.headers.get_content_type()!="application/json" or self.headers.get("Sec-Fetch-Site")=="cross-site":
+                    return self._json({"error":"طلب غير مسموح"},403)
+                body=json.loads(raw)
+                if path.endswith("local"):
+                    from core.providers import load_assignments,save_assignments
+                    if approval!="write":
+                        return self._json({"error":"اعتمد ربط مزود الحسابات المحلي"},403)
+                    assignments=load_assignments()
+                    missing=[a["id"] for a in default_roster() if a["id"] in team.ROLES and not team.source(a)]
+                    for aid in missing:
+                        assignments["agents"].setdefault(aid,{})["provider"]="quantity_local"
+                    save_assignments(assignments)
+                    emit("manager","system",f"ربط {len(missing)} تخصص بمزود الحسابات المحلي")
+                elif path.endswith("settings"):
+                    team.configure(body,{a["id"] for a in default_roster() if a["kind"] not in ("system","cli")})
+                else:
+                    if body["choice"]=="approve" and approval!="write":
+                        return self._json({"error":"يلزم اعتماد التسليم"},403)
+                    team.resolve(body["id"],body["choice"],STATE.get("drawing"),WRITES)
+                return self._json({"ok":True})
+            except (ValueError,TypeError,KeyError):
+                return self._json({"error":"راجع الإعدادات والمهمة النشطة"},400)
         if path == "/api/chat":
             if self.headers.get("Sec-Fetch-Site")=="cross-site" or self.headers.get_content_type()!="application/json":
                 return self._json({"error":"طلب غير مسموح"},403)
@@ -928,13 +879,11 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 body = {}
             text = (body.get("text") or "").strip()
-            template = body.get("template") or STATE["template"]
-            STATE["template"] = template
+            template = body.get("template") or "auto"
+            if template not in ("auto","mention","manager","direct"):
+                return self._json({"error":"وضع غير معروف"},400)
             if not text:
                 self._json({"ok": False, "error": "رسالة فارغة"})
-                return
-            if text.startswith("__template__:"):
-                self._json({"ok": True, "template": template})
                 return
             if clean(text) != text:
                 return self._json({"error":"لا ترسل مفتاح الربط في الشات"}, 400)
@@ -944,19 +893,52 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok":True,**chat_lookup(text[5:],emit)})
                 except ValueError as exc:
                     return self._json({"error":str(exc)},400)
-            if not SLOTS.acquire(blocking=False):
-                return self._json({"error":"طابور المهام ممتلئ، جرّب بعد قليل"},429)
+            from core.commands import parse_command
+            action = parse_command(text)
+            tags=re.findall(r"@([\w\-]+)",text.lower())
+            if action and action!="boq":
+                if action.startswith("export:") and approval!="write":
+                    return self._json({"error":"اعتماد كتابة ملف التصدير","approval":"write"},403)
+                return self._command(action,text,body)
+            opts=team.settings()
+            if action=="boq" and (template=="direct" or not opts["enabled"]):
+                if approval!="write":
+                    return self._json({"error":"اعتماد إنشاء Word وExcel","approval":"write"},403)
+                return self._command(action,text,body)
+            roster=default_roster()
+            selected=[a for a in roster if a["id"]!="manager" and a["id"].lower() in tags]
+            if set(tags)-{a["id"].lower() for a in selected}-{"manager"}:
+                return self._json({"error":"اسم الوكيل غير موجود"},400)
+            if selected and not action and "manager" not in tags:
+                if approval!="send":
+                    return self._json({"error":"إرسال النص إلى "+"، ".join(a["label"] for a in selected),"approval":"send"},403)
+                if not SLOTS.acquire(blocking=False):
+                    return self._json({"error":"طابور المهام ممتلئ"},429)
+                for a in selected:emit("user","user",text,to_agent=a["id"])
+                CHAT.submit(process_message,text,selected).add_done_callback(lambda _:SLOTS.release())
+                return self._json({"ok":True})
+            if re.match(r"^(لا |ممنوع |بلاش |ما تعمل)",text):return self._json({"error":"لم يتم تشغيل أي إجراء"},400)
+            managed=template=="manager" or "manager" in tags or template=="auto" and opts["enabled"]
+            if not managed or template=="auto" and not action and "manager" not in tags and not any(re.search(r[3],text) for r in team.ROLES.values()):
+                return self._json({"error":"حدّد أمرًا هندسيًا أو اختر وضع المدير أو وكيلًا بـ @"},400)
+            path=STATE.get("drawing")
+            if not path and action:
+                return self._json({"error":"ارفع لوحة أولاً"},400)
+            if body.get("drawing_id",drawing_id(path))!=drawing_id(path):
+                return self._json({"error":"تغيرت اللوحة"},409)
+            recipients=[a["label"]+" ("+team.source(a)+")" for a in roster if team.source(a) and (a["id"] in team.ROLES or a.get("connected") or a["id"] in opts["manual"].values())]
+            if recipients and approval!="send":
+                return self._json({"error":"إرسال الطلب والقياسات والأسعار ومقترحات الفريق للمزودين حسب التوزيع وإعادة التوجيه · "+"، ".join(recipients),"approval":"send"},403)
             try:
-                workspace.owner_message(text)
-                emit("user", "user", text, to_agent="planner")
-                CHAT.submit(process_message,text,template).add_done_callback(lambda _:SLOTS.release())
-            except Exception:
-                SLOTS.release()
-                return self._json({"error":"تعذر جدولة المهمة"},503)
-            self._json({"ok": True})
-            return
+                emit("user","user",text,to_agent="manager")
+                uid=team.start(text,action or "advisory",path,self._current_plan(path) if path else None,roster,emit,deliver)
+                return self._json({"ok":True,"run":uid})
+            except ValueError as exc:
+                return self._json({"error":str(exc)},409)
 
         if path == "/api/upload":
+            if (team.snapshot() or {}).get("state") in ("running","writing","approval","conflict"):
+                return self._json({"error":"أكمل أو ألغ المهمة قبل تغيير اللوحة"},409)
             # رفع بسيط: JSON {name, data_base64}
             try:
                 import base64
@@ -966,12 +948,26 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("اختر لوحة DWG أو DXF")
                 data = base64.b64decode(body.get("data_base64") or "",validate=True)
                 os.makedirs(UPLOAD_DIR, exist_ok=True)
-                p = os.path.join(UPLOAD_DIR, name)
-                with open(p, "wb") as f:
-                    f.write(data)
-                STATE.update(drawing=p,last_outputs=None)
+                import tempfile, shutil
+                folder = tempfile.mkdtemp(dir=UPLOAD_DIR)
+                p = os.path.join(folder, name)
+                try:
+                    with open(p,"wb") as f:
+                        f.write(data)
+                    plan = self._current_plan(p)
+                    if not plan["elements"]:
+                        raise ValueError("لا توجد عناصر قابلة للعرض في اللوحة")
+                    from core.sim_replay import manifest_scene
+                    json.dumps(manifest_scene(plan),allow_nan=False)
+                except Exception:
+                    shutil.rmtree(folder,ignore_errors=True)
+                    raise
+                from core import rft_engine
+                with STATE["lock"]:
+                    rft_engine.clear_all()
+                    STATE.update(drawing=p,last_outputs=None,plan=plan)
                 emit("system", "system", f"تم رفع اللوحة: {name} ({len(data)//1024} KB)")
-                self._json({"ok": True, "name": name, "path": p})
+                self._json({"ok": True, "name": name, "path": p,"drawing_id":drawing_id(p)})
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, 400)
             return
@@ -989,11 +985,6 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": True})
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, 400)
-            return
-
-        if path == "/api/demo":
-            WRITES.submit(self._demo_bg)
-            self._json({"ok": True})
             return
 
         if path in ("/api/revit/status", "/api/cad/status", "/api/asd/status"):
@@ -1015,7 +1006,10 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/revit/build", "/api/cad/draw", "/api/asd/send"):
             if self.headers.get("X-ERTH-Approval") != "write":
                 return self._json({"error":"يلزم اعتماد الكتابة من الواجهة"},403)
-            WRITES.submit(self._dispatch_bg, path)
+            files = _recent_cad_files()
+            if not files:
+                return self._json({"error":"ارفع لوحة أولاً"},400)
+            WRITES.submit(self._dispatch_bg, path, files[0])
             self._json({"ok": True})
             return
 
@@ -1024,9 +1018,9 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads(raw.decode("utf-8")) if raw else {}
             except Exception:
                 body = {}
-            kind = body.get("kind") or "model"
+            kind = body.get("kind") if isinstance(body,dict) else None
             from core.exports import EXPORTERS
-            if kind not in EXPORTERS and kind != "revit_pkg":
+            if not isinstance(kind,str) or kind not in EXPORTERS and kind != "revit_pkg":
                 return self._json({"error":"تصدير غير معروف"},400)
             drawings = _recent_cad_files()
             if not drawings:
@@ -1041,9 +1035,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/rft/prepare":
             try:
                 from core.rft_engine import prepare_full_project
-                snap = prepare_full_project()
+                snap = prepare_full_project(self._current_plan())
                 emit("asd", "result",
-                     f"Prepare مكتمل: تم تجهيز {len(snap['elements'])} عنصر إنشائي و{len(snap['bars'])} بند تسليح بإجمالي {snap['summary']['total_ton']} طن — جاهز للمراجعة في Revit.",
+                     f"تقدير وفق قواعد التسليح: تم تجهيز {len(snap['elements'])} عنصر إنشائي و{len(snap['bars'])} بند تسليح بإجمالي {snap['summary']['total_ton']} طن.",
                      to_agent="revit", pass_num=2)
                 self._json(snap)
             except Exception as e:
@@ -1093,7 +1087,7 @@ class Handler(BaseHTTPRequestHandler):
                     emit("asd", "result", f"تم توليد الكانات الداخلية لـ {r['added']} عمود/حائط بضغطة واحدة.", to_agent="revit")
                 elif op == "detailing":
                     views = rft.generate_detailing_views()
-                    emit("revit", "result", f"أمر Detailing: تم تجهيز {len(views)} لوحة (Plans / Sections / Callouts).", to_agent="review", pass_num=3)
+                    emit("revit", "result", f"أمر Detailing: تم إعداد قائمة بأسماء {len(views)} لوحة مقترحة (Plans / Sections / Callouts).", to_agent="review", pass_num=3)
                     r = {"views": len(views)}
                 elif op == "delete_element":
                     r = rft.delete_element(body.get("element_id", ""))
@@ -1110,11 +1104,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/rft/export_bbs":
             try:
                 from core.rft_engine import export_bbs_and_revit
-                res = export_bbs_and_revit(OUT_DIR)
-                if STATE["last_outputs"] is None:
-                    STATE["last_outputs"] = {}
-                STATE["last_outputs"]["bbs"] = res["bbs_path"]
-                STATE["last_outputs"]["rft_revit"] = res["pyrevit_path"]
+                from core.rft_engine import get_state
+                drawing=STATE.get("drawing")
+                if not get_state()["bars"]:
+                    raise ValueError("لا توجد بنود تسليح للتصدير")
+                res = export_bbs_and_revit(output_dir(drawing) if drawing else OUT_DIR)
+                publish(drawing,bbs=res["bbs_path"],rft_revit=res["pyrevit_path"])
                 emit("asd", "result",
                      f"تصدير BBS & pyRevit جاهز: {res['bbs_filename']} ({res['bars_count']} سيخ — {res['total_ton']} طن) + {res['pyrevit_filename']}.",
                      to_agent="revit")
@@ -1201,7 +1196,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not cid and raw_label:
                     import hashlib
                     cid = "custom_" + hashlib.sha1(raw_label.encode("utf-8")).hexdigest()[:6]
-                if cid in ("user","system") or (cid and any(a["id"] == cid and a["group"] != "custom" for a in default_roster())):
+                if cid in ("user","system","manager","planner","team","report_tool") or (cid and any(a["id"] == cid and a["group"] != "custom" for a in default_roster())):
                     raise ValueError("هذا المعرّف محجوز")
                 if not cid:
                     self._json({"ok": False, "error": "يرجى إدخال اسم الوكيل المخصص."}, 400)
@@ -1239,7 +1234,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 body = json.loads(raw.decode("utf-8")) if raw else {}
                 agent_id = (body.get("agent_id") or body.get("agent") or "external").strip()
-                if agent_id in ("user", "system") or agent_id in workspace.profiles():
+                if agent_id in ("user","system","manager","planner","team","report_tool",*team.ROLES) or agent_id in workspace.profiles():
                     raise ValueError("هذا المعرّف محجوز")
                 label = (body.get("label") or agent_id).strip()
                 from core.bridge import create_pairing, setup_message
@@ -1285,11 +1280,14 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 body = {}
             text = (body.get("text") or "").strip()
-            if workspace.SECRET.search(text) or p["agent_id"] in workspace.profiles():
+            if p["status"]=="expired" or workspace.SECRET.search(text) or p["agent_id"] in workspace.profiles():
                 return self._json({"error":"استخدم جسر ERTH بالمفتاح"}, 403)
+            if isinstance(body.get("taskId"),str) and body["taskId"]:
+                ok=team.answer(p["agent_id"],body["taskId"],body.get("reply"))
+                return self._json(dict(ok=ok),200 if ok else 409)
             if text:
                 set_status(p["agent_id"], "working")
-                emit(p["agent_id"], "result", text)
+                emit(p["agent_id"], "bridge", text)
                 set_status(p["agent_id"], "done")
             self._json({"ok": True})
             return
@@ -1305,33 +1303,52 @@ class Handler(BaseHTTPRequestHandler):
             emit("survey", "result", f"خطأ أثناء الحصر: {e}")
             set_status("survey", "error")
 
-    def _demo_bg(self):
-        set_status("survey", "working")
-        try:
-            from make_demo import make_demo
-            os.makedirs(OUT_DIR,exist_ok=True)
-            p = make_demo(os.path.join(OUT_DIR, "demo_plan.dxf"))
-            STATE.update(drawing=p,last_outputs=None)
-            emit("system", "system", "تم توليد اللوحة التجريبية")
-            run_office_tool(p, emit_agent="survey")
-            set_status("survey", "done")
-        except Exception as e:
-            emit("survey", "result", f"خطأ: {e}")
-            set_status("survey", "error")
-
-    def _current_plan(self, drawing=None):
-        """خطة العناصر من آخر لوحة (DXF أو DWG محوّل) — نفس البيانات اللي المحاكاة بترسمها."""
+    def _command(self, action, text, body):
         files = _recent_cad_files()
         if not files:
-            raise RuntimeError("لا توجد لوحة بعد — ارفع DXF/DWG أو شغّل اللوحة التجريبية الأول.")
-        src = drawing or files[-1]
+            return self._json({"error":"ارفع لوحة أولاً"},400)
+        drawing = files[0]
+        if body.get("drawing_id",drawing_id(drawing)) != drawing_id(drawing):
+            return self._json({"error":"تغيرت اللوحة، راجع الملف الحالي"},409)
+        emit("user","user",text)
+        op,_,kind = action.partition(":")
+        result = dict(ok=True,action=op,kind=kind,drawing_id=drawing_id(drawing))
+        if op in ("length","count"):
+            plan = self._current_plan(drawing)
+            if op=="length":
+                value = round(sum(e["length"] for e in plan["elements"] if e["type"]=="wall"),4)
+                label = "طول الحوائط بالمتر"
+            else:
+                value = plan["counts"].get(kind,0)
+                label = {"door":"الأبواب","column":"الأعمدة","wall":"مقاطع الحوائط","window":"النوافذ"}[kind]
+            result["value"]=value
+            emit("survey","result",f"{os.path.basename(drawing)} · {label} = {value}")
+        elif op in ("boq","export"):
+            if op=="boq":
+                WRITES.submit(self._runfile_bg,drawing)
+            else:
+                WRITES.submit(self._export_bg,kind,drawing)
+            result["queued"]=True
+            emit("system","system","في قائمة التنفيذ · "+os.path.basename(drawing))
+        return self._json(result)
+
+    def _current_plan(self, drawing=None):
+        with STATE["lock"]:
+            src = drawing or STATE.get("drawing")
+            if not src:
+                raise ValueError("ارفع لوحة أولاً")
+            if src == STATE.get("drawing") and STATE.get("plan"):
+                return STATE["plan"]
+        original = src
         if src.lower().endswith(".dwg"):
             from core.dwg_convert import convert_dwg_to_dxf
             src = convert_dwg_to_dxf(src)
         from core.boq import load_config
         from core.element_plan import build_element_plan
         cfg = load_config(os.path.join(HERE, "config.json"))
-        return build_element_plan(src, cfg)
+        plan = build_element_plan(src, cfg)
+        plan["source"]=os.path.basename(original)
+        return plan
 
     def _report_results(self, agent, title, results, mock=False):
         ok = sum(1 for r in results if r.get("status") == "ok")
@@ -1346,7 +1363,7 @@ class Handler(BaseHTTPRequestHandler):
             emit(agent,"result",f"{r.get('id')} · {r.get('status')} · {r.get('note','')}",element_id=r.get('id'))
         return ok, errs
 
-    def _dispatch_bg(self, path):
+    def _dispatch_bg(self, path, drawing):
         agent = {"revit": "revit", "cad": "cad", "asd": "asd"}[
             "revit" if "revit" in path else ("cad" if "cad" in path else "asd")]
         set_status(agent, "working")
@@ -1358,8 +1375,10 @@ class Handler(BaseHTTPRequestHandler):
             set_status(agent, "idle")
             return
         try:
-            emit("planner", "result", f"بسلّم الموديل دلوقتي لـ @{agent} ({agent_label(agent)}) — ابدأ التنفيذ في البرنامج الخارجي.")
-            plan = self._current_plan()
+            emit("manager","system","فحص الاتصال قبل التنفيذ",to_agent=agent)
+            if drawing != STATE.get("drawing"):
+                raise ValueError("تغيرت اللوحة قبل التنفيذ")
+            plan = self._current_plan(drawing)
             emit(agent, "tool", f"خطة العناصر جاهزة: {len(plan['elements'])} عنصر ({plan.get('counts')}) — ببدأ الإرسال…")
             if "revit" in path:
                 from core.revit_bridge import revit_status, build_in_revit, RevitNotDetected
@@ -1377,7 +1396,7 @@ class Handler(BaseHTTPRequestHandler):
                 out = build_in_revit(plan)
                 ok, errs = self._report_results(agent, "نتيجة بناء Revit", out.get("results", []), mock=bool(out.get("mock")))
                 if errs:
-                    emit("review", "thinking", f"راجعت نتائج Revit: {len(errs)} عنصر فشل — السبب التفصيلي فوق، وهقترح التعديل قبل إعادة الإرسال.")
+                    emit("review", "thinking", f"نتائج Revit · {len(errs)} عنصر فشل")
                 set_status(agent, "done" if ok else "error")
             elif "asd" in path:
                 from core.asd_bridge import asd_status, send_plan_to_asd, ASDNotAvailable
@@ -1406,7 +1425,7 @@ class Handler(BaseHTTPRequestHandler):
                 out = draw_plan_in_autocad(plan,os.path.join(OUT_DIR,f"ERTH-{time.time_ns()}.dwg"))
                 ok, errs = self._report_results(agent, "نتيجة رسم AutoCAD", out.get("results", []), mock=False)
                 if out.get("saved_dwg"):
-                    STATE["last_outputs"]={**(STATE["last_outputs"] or {}),"dwg":out["saved_dwg"]}
+                    publish(drawing,dwg=out["saved_dwg"])
                     emit(agent, "result", f"تم حفظ DWG: {out['saved_dwg']}")
                 set_status(agent, "done" if ok else "error")
         except Exception as e:
@@ -1417,36 +1436,35 @@ class Handler(BaseHTTPRequestHandler):
         set_status("survey", "working")
         try:
             plan = self._current_plan(drawing)
-            os.makedirs(OUT_DIR, exist_ok=True)
+            folder=output_dir(drawing)
             from core.exports import EXPORTERS
             if kind == "revit_pkg":
-                pj = os.path.join(OUT_DIR, "plan.json")
+                pj = os.path.join(folder, "plan.json")
                 with open(pj, "w", encoding="utf-8") as f:
                     json.dump(plan, f, ensure_ascii=False, indent=1)
                 import subprocess
-                script = os.path.join(OUT_DIR, "build_in_revit.py")
+                script = os.path.join(folder, "build_in_revit.py")
                 r = subprocess.run([sys.executable, os.path.join(HERE, "tools", "pyrevit_gen.py"), pj, script],
                                    capture_output=True, text=True, timeout=60)
                 r.check_returncode()
                 import zipfile
-                package = os.path.join(OUT_DIR,"revit_pkg.zip")
+                package = os.path.join(folder,"revit_pkg.zip")
                 with zipfile.ZipFile(package,"w",zipfile.ZIP_DEFLATED) as archive:
                     archive.write(pj,"plan.json")
                     archive.write(script,"build_in_revit.py")
-                if _recent_cad_files()[-1] == drawing:
-                    STATE["last_outputs"] = {**(STATE["last_outputs"] or {}),kind:package}
+                publish(drawing,revit_pkg=package)
                 emit("revit", "result",
                      f"حزمة Revit جاهزة في output/: plan.json ({len(plan['elements'])} عنصر) + build_in_revit.py "
                      "— نفّذ السكربت داخل Revit عبر pyRevit أو Dynamo Python. "
                      + (r.stdout.strip()[:200] if r.stdout else ""))
                 set_status("survey", "done")
                 return
-            fname, fn = EXPORTERS.get(kind, EXPORTERS["model"])
-            p = fn(plan, os.path.join(OUT_DIR, fname))
-            if _recent_cad_files()[-1] == drawing:
-                STATE["last_outputs"] = {**(STATE["last_outputs"] or {}),kind:p}
-                if kind=="stl":
-                    STATE["last_outputs"]["manifest"]=os.path.join(OUT_DIR,"model_manifest.json")
+            fname, fn = EXPORTERS[kind]
+            p = fn(plan, os.path.join(folder, fname))
+            outputs={kind:p}
+            if kind=="stl":
+                outputs["manifest"]=os.path.join(folder,"model_manifest.json")
+            publish(drawing,**outputs)
             names = {"section": "السيكشن", "model": "موديل DXF", "stl": "STL ثلاثي الأبعاد", "ifc": "IFC"}
             emit("survey", "result", f"تم تصدير {names.get(kind, kind)}: output/{fname} ({os.path.getsize(p)//1024} KB) — نفس العناصر اللي اترسمت في المحاكاة بالظبط.")
             set_status("survey", "done")
@@ -1458,7 +1476,7 @@ class Handler(BaseHTTPRequestHandler):
 def restore_bridge_history():
     for row in workspace.recent():
         owner=row["agent"]=="user"
-        emit(row["agent"],"user" if owner else "result",row["text"],to_agent="planner" if owner else "user",tldr=row["tldr"] or "",stamp=row["stamp"] or "—")
+        emit(row["agent"],"user" if owner else "bridge",row["text"],to_agent="planner" if owner else "user",tldr=row["tldr"] or "",stamp=row["stamp"] or "—")
 
 
 def main():

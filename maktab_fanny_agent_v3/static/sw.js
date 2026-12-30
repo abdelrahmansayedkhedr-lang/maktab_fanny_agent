@@ -1,5 +1,5 @@
 /* Service Worker — ERTH Studio PWA (v7) */
-const CACHE = 'erth-community-v2';
+const CACHE = 'erth-team-v3';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -8,6 +8,7 @@ const SHELL = [
   '/static/erth_onboarding.css',
   '/static/erth_onboarding.js',
   '/static/dome.svg','/static/friends.svg','/static/community.css','/static/community.js','/static/knowledge.css','/static/knowledge.js',
+  '/static/team.js','/static/team.css',
   '/fonts/Cairo-Regular.ttf',
   '/fonts/Cairo-Bold.ttf'
 ];

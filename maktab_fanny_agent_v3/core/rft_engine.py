@@ -18,7 +18,7 @@ import math
 import os
 import threading
 
-LOCK = threading.Lock()
+LOCK = threading.RLock()
 
 # ألوان قياسية حسب القطر (مم) — قابلة للتشغيل والإيقاف في الواجهة
 DIAM_COLORS = {
@@ -347,7 +347,7 @@ def generate_all_inner_stirrups():
             if el["type"] not in ("column", "wall"):
                 continue
             has_inner = any(b["host_id"] == el["id"] and b["shape"] == "inner_stirrup" for b in STATE["bars"])
-            if not has_inner:
+            if not has_inner and el.get("spacing") and el.get("d_tie"):
                 n_ties = max(4, int(math.ceil(el["length"] / max(el["spacing"], 0.1)))) * el["qty"]
                 _add_bar(el["id"], el["name"], "كانات داخلية (Inner Ties)", el["d_tie"], n_ties,
                          max(0.25, el["h"] - 0.08 + 0.22), "inner_stirrup", "مولّدة تلقائيًا", el["spacing"])
@@ -373,25 +373,33 @@ def clear_all():
         return {"ok": True}
 
 
-def prepare_full_project():
-    """Prepare: تجهيز مشروع تسليح متكامل بضغطة واحدة (أساسات + لبشة + خازوق + أعمدة + حوائط + كمرات + بلاطة هوردي + رامب)."""
-    clear_all()
-    preset = [
-        {"type": "isolated_footing", "name": "قاعدة منفصلة F1", "b": 2.4, "h": 2.4, "length": 0.65, "d_main": 16, "d_sec": 16, "spacing": 0.15, "qty": 6, "dowels": True},
-        {"type": "raft", "name": "لبشة + Drop Pit", "b": 14.0, "h": 10.0, "length": 0.85, "d_main": 18, "d_sec": 16, "spacing": 0.15, "qty": 1, "drop_panel": True, "dowels": True},
-        {"type": "pile", "name": "خازوق P1", "b": 0.6, "h": 0.6, "length": 16.0, "d_main": 20, "d_tie": 10, "n_main": 10, "spacing": 0.12, "qty": 4},
-        {"type": "column", "name": "عمود C1", "b": 0.35, "h": 0.70, "length": 3.4, "d_main": 16, "d_tie": 8, "n_main": 10, "spacing": 0.15, "qty": 8, "inner_stirrups": True, "dowels": True},
-        {"type": "wall", "name": "حائط قص SW1", "b": 0.30, "h": 3.60, "length": 3.4, "d_main": 16, "d_tie": 10, "n_main": 28, "spacing": 0.15, "qty": 2, "inner_stirrups": True, "dowels": False},
-        {"type": "cont_beam", "name": "كمرة مستمرة B1", "b": 0.30, "h": 0.70, "length": 14.5, "d_main": 18, "d_sec": 14, "d_tie": 8, "n_main": 10, "spacing": 0.15, "qty": 3},
-        {"type": "inclined_beam", "name": "كمرة مائلة IB1", "b": 0.25, "h": 0.60, "length": 6.2, "d_main": 16, "d_sec": 12, "d_tie": 8, "n_main": 8, "spacing": 0.15, "qty": 2},
-        {"type": "flat_slab", "name": "بلاطة فلات + فتحات", "b": 9.0, "h": 7.5, "length": 0.22, "d_main": 12, "d_sec": 12, "spacing": 0.15, "qty": 1, "drop_panel": True, "openings": 2},
-        {"type": "hollow_block", "name": "بلاطة هوردي HB1", "b": 6.5, "h": 5.5, "length": 0.27, "d_main": 14, "d_sec": 10, "d_tie": 8, "spacing": 0.5, "qty": 1},
-        {"type": "ramp", "name": "رامب جراج R1", "b": 3.8, "h": 6.0, "length": 3.2, "d_main": 14, "d_sec": 10, "spacing": 0.15, "qty": 1},
-    ]
-    for p in preset:
-        generate_element_rebar(p)
-    generate_detailing_views()
-    return get_state()
+def prepare_full_project(plan):
+    """Import the same rule-derived schedule used by the drawing exporters."""
+    groups = {}
+    for row in plan["rebar_schedule"]:
+        groups.setdefault(row["host_id"], []).append(row)
+    if not groups:
+        raise ValueError("لا توجد عناصر لها قواعد تسليح في هذه اللوحة")
+    with LOCK:
+        clear_all()
+        for host in plan["elements"]:
+            rows = groups.get(host["id"])
+            if not rows:
+                continue
+            dims = host["dimensions"]
+            tie = next((r for r in rows if r["role"]=="tie"), None)
+            length = dims.get("height") or dims.get("length", 0)
+            STATE["elements"].append(dict(
+                id=host["id"], name=host["name"], type=host["type"],
+                b=dims.get("width",0), h=dims.get("depth",0), length=length,
+                qty=1, d_main=rows[0]["diameter"], d_tie=tie["diameter"] if tie else None,
+                spacing=length/tie["quantity"] if tie else None))
+            for row in rows:
+                _add_bar(host["id"], host["name"], row["role"], row["diameter"],
+                         row["quantity"], row["length_each"],
+                         "stirrup" if row["role"]=="tie" else "straight", row["shape"])
+        STATE["seq_el"] = len(plan["elements"])
+        return get_state()
 
 
 def generate_detailing_views():

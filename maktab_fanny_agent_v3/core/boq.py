@@ -46,9 +46,6 @@ def compute_boq(data, cfg):
         by[classify_layer(s["layer"])].append(s)
 
     wall_lines = [s for s in by["wall"] if _seg_len(s) > 0.05]
-    # لو مفيش طبقة حوائط مصنفة: خذ كل الخطوط الطويلة المستقيمة كافتراضي
-    if not wall_lines:
-        wall_lines = [s for s in lines if _seg_len(s) > 0.3 and (_angle(s) < 2 or _angle(s) > 88)]
 
     wall_len = sum(_seg_len(s) for s in wall_lines)
     wall_h = float(cfg.get("wall_height", 3.0))
@@ -76,9 +73,6 @@ def compute_boq(data, cfg):
         xs = [s["x1"] for s in wall_lines] + [s["x2"] for s in wall_lines]
         ys = [s["y1"] for s in wall_lines] + [s["y2"] for s in wall_lines]
         floor_area = max((max(xs) - min(xs)) * (max(ys) - min(ys)), 0.0)
-    elif data.get("extents"):
-        ext = data["extents"]
-        floor_area = max((ext[2] - ext[0]) * (ext[3] - ext[1]), 0.0)
     slab_vol = floor_area * float(cfg.get("slab_thickness", 0.25))
 
     items = [
