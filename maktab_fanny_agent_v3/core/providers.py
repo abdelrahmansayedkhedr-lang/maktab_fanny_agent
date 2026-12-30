@@ -13,7 +13,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_PATH = os.path.join(HERE, ".env")
 ASSIGN_PATH = os.path.join(HERE, "agent_assignments.json")
-NO_PROVIDER_ERROR = "لا يوجد مزود مضبوط لهذا الوكيل — املأ المفتاح في تبويب الربط والنماذج"
+NO_PROVIDER_ERROR = "لا يوجد أي مزود نموذج حقيقي مضبوط بعد — افتح تبويب الربط والنماذج وأدخل المفتاح واختر الموديل"
 
 PROVIDER_CATALOG = [
     {
@@ -212,16 +212,16 @@ def save_assignments(data, path=None):
 
 def classify_http_error(code, body=""):
     """تصنيف أخطاء HTTP بالعربية بوضوح بدون ابتلاع أي تفاصيل."""
-    snippet = (body or "").strip().replace("\n", " ")[:220]
+    # Response bodies can echo credentials or private inputs.
     if code in (401, 403):
-        return "AUTH_401", f"مفتاح غير صالح أو صلاحية مرفوضة ({code})" + (f" — {snippet}" if snippet else "")
+        return "AUTH_401", f"مفتاح غير صالح أو صلاحية مرفوضة ({code})"
     if code == 429:
-        return "QUOTA_429", f"الحصة منتهية أو تم تجاوز حد الطلبات (429)" + (f" — {snippet}" if snippet else "")
+        return "QUOTA_429", f"الحصة منتهية أو تم تجاوز حد الطلبات (429)"
     if code == 404:
-        return "MODEL_404", f"الموديل أو الرابط غير موجود (404)" + (f" — {snippet}" if snippet else "")
+        return "MODEL_404", f"الموديل أو الرابط غير موجود (404)"
     if code >= 500:
-        return "SERVER_5XX", f"خطأ خادم المزود ({code})" + (f" — {snippet}" if snippet else "")
-    return f"HTTP_{code}", f"خطأ HTTP {code}" + (f" — {snippet}" if snippet else "")
+        return "SERVER_5XX", f"خطأ خادم المزود ({code})"
+    return f"HTTP_{code}", f"خطأ HTTP {code}"
 
 
 class ProviderError(Exception):
@@ -250,7 +250,7 @@ def _http_post_json(url, payload, headers, timeout=60, retries=2):
                 continue
             raise ProviderError(msg, code)
         except Exception as e:
-            last_err = ProviderError(f"خطأ شبكة أو انتهت المهلة الزمنية: {e}", "NETWORK_TIMEOUT")
+            last_err = ProviderError("خطأ شبكة أو انتهت المهلة الزمنية. راجع الاتصال.", "NETWORK_TIMEOUT")
             if attempt < retries:
                 time.sleep(0.4 * (attempt + 1))
                 continue
@@ -285,7 +285,7 @@ class GeminiProvider:
         try:
             return out["candidates"][0]["content"]["parts"][0]["text"]
         except Exception:
-            raise ProviderError(f"Gemini: رد غير متوقع: {str(out)[:240]}", "BAD_RESPONSE")
+            raise ProviderError(f"Gemini: رد غير متوقع", "BAD_RESPONSE")
 
 
 class AnthropicProvider:
@@ -319,7 +319,7 @@ class AnthropicProvider:
             blocks = out.get("content") or []
             return "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         except Exception:
-            raise ProviderError(f"Claude: رد غير متوقع: {str(out)[:240]}", "BAD_RESPONSE")
+            raise ProviderError(f"Claude: رد غير متوقع", "BAD_RESPONSE")
 
 
 class OpenAICompatProvider:
@@ -355,7 +355,7 @@ class OpenAICompatProvider:
         try:
             return out["choices"][0]["message"]["content"]
         except Exception:
-            raise ProviderError(f"{self.label}: رد غير متوقع: {str(out)[:240]}", "BAD_RESPONSE")
+            raise ProviderError(f"{self.label}: رد غير متوقع", "BAD_RESPONSE")
 
 
 class OllamaProvider:
@@ -388,7 +388,7 @@ class OllamaProvider:
         try:
             return out["message"]["content"]
         except Exception:
-            raise ProviderError(f"Ollama: رد غير متوقع: {str(out)[:240]}", "BAD_RESPONSE")
+            raise ProviderError(f"Ollama: رد غير متوقع", "BAD_RESPONSE")
 
 
 def build_providers(env=None):

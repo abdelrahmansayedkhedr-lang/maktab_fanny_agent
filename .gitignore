@@ -25,3 +25,12 @@ backend/data/
 
 
 .erth-bridge/
+
+.erth-ai/
+node_modules/
+**/capacitor_app/www/
+*.apk
+*.keystore
+
+**/output/
+.venv/

@@ -1,5 +1,5 @@
 /* Service Worker — ERTH Studio PWA (v7) */
-const CACHE = 'erth-studio-link-v1';
+const CACHE = 'erth-studio-rag-v1';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -28,7 +28,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   // API & bridge & auth & downloads always hit network directly (never stale)
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/bridge/') || url.pathname.startsWith('/download/')) {
+  if (e.request.method !== 'GET' || url.search || url.pathname.startsWith('/api/') || url.pathname.startsWith('/bridge/') || url.pathname.startsWith('/download/')) {
     return;
   }
   e.respondWith(

@@ -30,7 +30,7 @@ source .venv/bin/activate
 # 4) تثبيت المكتبات (تخطي مكتبات ويندوز فقط تلقائيًا)
 echo "[4/5] تثبيت المكتبات الأساسية (ezdxf / openpyxl / python-docx)..."
 pip install --upgrade pip
-pip install ezdxf openpyxl python-docx || {
+pip install -r requirements-android.txt || {
   echo "[تنبيه] تعذر تثبيت بعض المكتبات الاختيارية — السيرفر الأساسي يعمل بدونهـا."
 }
 # matplotlib قد يحتاج بناء إضافي على بعض أجهزة أندرويد، لذا نثبته اختياريًا

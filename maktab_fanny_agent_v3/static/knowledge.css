@@ -1,0 +1,23 @@
+#openKnowledge,#knowledge button,#knowledge .kadd{border:1px solid #385169;border-radius:10px;color:#ebf7ff;background:#20334b;cursor:pointer;min-height:44px;padding:8px 14px;font:bold 14px Cairo,sans-serif}
+#openKnowledge,#knowledge .kprimary{background:#147866;color:white}
+#knowledge{width:min(950px,96vw);max-width:96vw;max-height:94dvh;margin:auto;padding:0;border:1px solid #30435c;border-radius:24px;color:#f8fafc;background:#0b1629;font:14px/1.8 Cairo,sans-serif;overflow:auto;overflow-wrap:anywhere;box-shadow:0 20px 90px #03081977;color-scheme:dark}
+#knowledge::backdrop{background:#030814bf;backdrop-filter:blur(6px)}
+#knowledge header,#knowledge .krow{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+#knowledge header{padding:16px 26px;border-bottom:1px solid #314056}
+#knowledge h2{margin:0;font-size:23px}
+#knowledge main{display:grid;grid-template-columns:340px minmax(0,1fr)}
+#knowledge aside,#knowledge article{min-width:0;padding:22px}
+#knowledge aside{background:#101e35}
+#knowledge summary{cursor:pointer;line-height:44px}
+#knowledge small,#knowledge code{display:block;color:#9bb3ce;direction:ltr;text-align:right;font-size:12px}
+#knowledge header small,#knowledge [role=status],#knowledge section b{color:#6ee7bf}
+#knowledge input:not([type=checkbox]),#knowledge select{background:#081222;color:white;font:inherit;min-height:44px;min-width:0;width:100%;padding:6px 10px;border:1px solid #364d69;border-radius:10px;margin:4px 0 10px}
+#knowledge .kfields{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#knowledge .kfields label{min-width:0}
+#knowledge .kadd{display:block;text-align:center;border-style:dashed;margin:8px 0}
+#knowledge section>div{border:1px solid #33465c;border-radius:14px;margin:12px 0;padding:14px;background:#14233b}
+#knowledge section button{background:transparent;color:#fecaca;border:0}
+#knowledge p{white-space:pre-wrap;margin:12px 0}
+#knowledge details{border-top:1px solid #314056;margin-top:14px}
+#knowledge .krow select{width:auto}
+@media(max-width:720px){#knowledge main{display:flex;flex-direction:column}#knowledge aside,#knowledge article{padding:14px}#openKnowledge{padding:4px 9px}}

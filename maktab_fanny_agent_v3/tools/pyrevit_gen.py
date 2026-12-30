@@ -11,7 +11,7 @@ TEMPLATE = '''# -*- coding: utf-8 -*-
 # إنشاءات داخل معاملات Revit حقيقية مع تقرير لكل عنصر. لا يلمس عناصر موجودة غير عناصر هذه الخطة (معرّفة ببارامتر MF_ID).
 from Autodesk.Revit.DB import *
 from Autodesk.Revit.UI import TaskDialog
-import json
+import json, os
 
 doc = __revit__.ActiveUIDocument.Document if "__revit__" in dir() else None
 PLAN = json.loads(open(PLAN_PATH, "r", encoding="utf-8").read())
@@ -167,7 +167,7 @@ def main():
     plan_path, out_path = sys.argv[1], sys.argv[2]
     with open(plan_path, encoding="utf-8") as f:
         plan = json.load(f)
-    src = TEMPLATE.replace("PLAN_PATH", repr(os.path.abspath(plan_path)))
+    src = TEMPLATE.replace("PLAN_PATH", "os.path.join(os.path.dirname(__file__), 'plan.json')")
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(src)
     print(f"تم توليد سكربت pyRevit: {out_path} (عناصر الخطة: {len(plan.get('elements', []))})")

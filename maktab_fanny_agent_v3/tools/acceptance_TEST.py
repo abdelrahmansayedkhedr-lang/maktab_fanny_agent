@@ -110,8 +110,8 @@ def run_all():
         st_hb2, _, _ = http_req(f"{wbase}/bridge/{c2}/heartbeat", "POST", {})
         results["test4_bridge_live"] = {
             "ok": (st1 == 200 and st_hb == 200 and hb.get("ok") and st_msg == 200 and st_pair2 == 200 and st_hb2 == 200),
-            "muse_code": code,
-            "arabic_agent_code": c2,
+            "muse_code_created": bool(code),
+            "arabic_agent_code_created": bool(c2),
         }
 
         # --- Test 6: Email OTP (valid + invalid) + Google status ---

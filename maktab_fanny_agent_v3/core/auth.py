@@ -69,7 +69,10 @@ def _load_sessions():
         with open(SESSIONS_FILE, encoding="utf-8") as f:
             data = json.load(f)
         now = time.time()
-        SESSIONS = {k: v for k, v in data.items() if v.get("expires", 0) > now}
+        SESSIONS = {(k if k.startswith("sha256:") else "sha256:"+_sha256(k)): v
+                    for k,v in data.items() if v.get("expires",0)>now}
+        if any(not k.startswith("sha256:") for k in data):
+            _save_sessions()
     except Exception:
         SESSIONS = {}
 
@@ -95,7 +98,7 @@ def create_session(email, name="", provider="email", picture=""):
         "picture": picture,
     }
     with LOCK:
-        SESSIONS[token] = {"user": user, "created": now, "expires": now + SESSION_TTL}
+        SESSIONS["sha256:"+_sha256(token)] = {"user": user, "created": now, "expires": now + SESSION_TTL}
         _save_sessions()
     return token, user
 
@@ -103,6 +106,7 @@ def create_session(email, name="", provider="email", picture=""):
 def get_session(token):
     if not token:
         return None
+    token = "sha256:"+_sha256(token)
     with LOCK:
         rec = SESSIONS.get(token)
         if not rec:
@@ -115,6 +119,7 @@ def get_session(token):
 
 
 def revoke_session(token):
+    token = "sha256:"+_sha256(token)
     if not token:
         return
     with LOCK:

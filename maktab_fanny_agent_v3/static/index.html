@@ -310,6 +310,7 @@
 
 <header class="topbar">
   <div class="brand-wrap">
+    <button id="openKnowledge" title="مكتبة المشروع">RAG</button>
     <div class="brand-badge" style="background:linear-gradient(135deg,#10B981,#0EA5E9,#6366F1);font-size:11px;letter-spacing:.05em">ERTH</div>
     <div style="min-width:0">
       <div class="brand-title" id="projTitle">ERTH · 12 وكيل تخصصي + REVIT · موديل واحد</div>
@@ -582,10 +583,13 @@
           <button class="btn" id="uploadBtn">📎 رفع DXF/DWG</button>
           <input type="file" id="fileInput" accept=".dxf,.dwg" hidden>
           <button class="btn" id="boqBtn">حصر + مقايسة</button>
+          <button class="btn" id="demoPlan">لوحة تجريبية</button>
+          <a id="downloadExport" class="btn" style="display:none">تنزيل التصدير</a>
           <select class="mini" id="exportSel">
             <option value="">تصدير…</option>
             <option value="model">موديل DXF</option>
             <option value="section">سيكشن DXF</option>
+            <option value="pdf">PDF</option>
             <option value="ifc">IFC</option>
             <option value="stl">STL</option>
             <option value="rebar_xlsx">جدول التسليح Excel</option>
@@ -662,7 +666,7 @@ function setTheme(t){
   drawAllViews();
   if(RFT_STATE) drawRftCanvas();
 }
-try{ const _st = localStorage.getItem('mf_theme'); if(_st && _st !== 'light') document.documentElement.setAttribute('data-theme', _st); }catch(e){}
+try{ const _st = localStorage.getItem('mf_theme')||'dark'; if(_st && _st !== 'light') document.documentElement.setAttribute('data-theme', _st); }catch(e){}
 
 function switchTab(name){
   $$('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
@@ -1528,16 +1532,25 @@ $('#fileInput').addEventListener('change', async e => {
   }
 });
 $('#boqBtn').addEventListener('click', async () => {
+  const r=await fetch('/api/runfile',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  if(!r.ok) alert('ارفع لوحة أولًا أو اختر اللوحة التجريبية.');
+});
+$('#demoPlan').addEventListener('click', async () => {
   await fetch('/api/demo', {method:'POST'});
   setTimeout(() => loadSim('dxf'), 1200);
 });
 $('#exportSel').addEventListener('change', async e => {
   if(!e.target.value) return;
-  await fetch('/api/export', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({kind:e.target.value})});
+  const kind=e.target.value;
+  const res=await fetch('/api/export', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({kind:e.target.value})});
+  if(!res.ok) return alert((await res.json()).error);
+  $('#downloadExport').dataset.kind=kind;
   e.target.value = '';
 });
 async function dispatchApp(url){
-  await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+  if(!confirm('اعتماد إرسال العناصر للكتابة في '+url.split('/')[2]+'؟')) return;
+  const result=await fetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-ERTH-Approval':'write'}, body:'{}'});
+  if(!result.ok) alert('تعذر اعتماد الكتابة');
 }
 
 async function pollRoster(){
@@ -1560,6 +1573,9 @@ async function pollState(){
         appendChatMessage(m.agent, m.to_agent, m.text, m.ts, {isErr: m.kind === 'error'});
       }
     }
+    const link=$('#downloadExport'), kind=link.dataset.kind;
+    link.style.display=d.outputs?.[kind]?'inline-block':'none';
+    if(kind) link.href='/download/'+kind;
     if(d.outputs && d.outputs.word) $('#dlWord').style.display = 'inline-block';
     if(d.outputs && d.outputs.excel) $('#dlExcel').style.display = 'inline-block';
   }catch(e){}
@@ -1642,5 +1658,7 @@ window.addEventListener('resize', fitCanvases);
 })();
 </script>
 <script src="/static/erth_onboarding.js"></script>
+<link rel="stylesheet" href="/static/knowledge.css">
+<script src="/static/knowledge.js"></script>
 </body>
 </html>

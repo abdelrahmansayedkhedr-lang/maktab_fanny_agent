@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERTH</title><link rel="stylesheet" href="/static/erth_onboarding.css">
+<style>
+@font-face{font-family:Cairo;src:url(/fonts/Cairo-Regular.ttf)}
+*{box-sizing:border-box;font-family:Cairo,sans-serif}body{margin:0;background:#081129;color:white}
+dialog{width:min(90%,440px);background:#101d36;color:white;border:1px solid #345;border-radius:22px}
+dialog::backdrop{background:#030815dd}button{min-height:44px}#error{color:#fcb}
+</style>
+<dialog id="connect"><h2>الاتصال بمكتب ERTH</h2>
+<p>تحتاج هذه الخطوة خادم ERTH. شغّل webapp.py مع ‎--lan على الكمبيوتر وأدخل عنوانه على شبكة موثوقة، أو استخدم Termux. سيفتح المتصفح لإدخال رمز الشبكة ومتابعة العمل.</p>
+<input id="server" class="erth-input" dir="ltr" placeholder="IP:8765" inputmode="url">
+<p id="error"></p><button class="erth-btn-primary" id="launch">فتح مساحة المكتب</button>
+<button class="erth-btn-secondary" onclick="connect.close()">رجوع</button></dialog>
+<script src="catalog.js"></script>
+<script>
+const esc = s => String(s).replace(/[&<>"']/g, c=>'&#'+c.charCodeAt(0)+';');
+window.connectOffice = () => document.querySelector('dialog').showModal();
+document.querySelector('#launch').onclick = () => {
+  try {
+    const input = document.querySelector('#server').value.trim();
+    const url = new URL(input.includes('://') ? input : 'http://'+input);
+    if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.search||url.hash||url.pathname!=='/') throw Error();
+    if(url.protocol==='http:'&&!/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)\d+(\.\d+){1,2}$/.test(url.hostname)) throw Error();
+    location.assign(url.origin);
+  } catch { document.querySelector('#error').textContent='أدخل عنوانًا محليًا صالحًا أو عنوان HTTPS دون رمز أو مسار.'; }
+};
+</script>
+<script src="/static/erth_onboarding.js"></script></html>

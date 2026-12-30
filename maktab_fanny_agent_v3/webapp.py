@@ -13,6 +13,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 from core import workspace_bridge as workspace
+from ai.guard import clean
+from concurrent.futures import ThreadPoolExecutor
+
+WRITES = ThreadPoolExecutor(max_workers=1)
 
 STATIC_DIR = os.path.join(HERE, "static")
 FONTS_DIR = os.path.join(HERE, "fonts")
@@ -43,7 +47,7 @@ def emit(agent, kind, text, to_agent=None, element_id=None, pass_num=None):
             "agent": agent,
             "to_agent": to_agent or "",
             "kind": kind,
-            "text": workspace.SECRET.sub("[مفتاح محجوب]", text),
+            "text": clean(text),
             "ts": time.strftime("%H:%M:%S"),
             "element_id": element_id or "",
             "pass_num": pass_num,
@@ -196,16 +200,12 @@ def run_office_tool(file_path, emit_agent="survey"):
 
 def ask_provider(agent, text, context=""):
     """يسأل مزود نموذج حقيقي مربوط بالوكيل — ممنوع أي رد مخترع أو Stub."""
-    from core.providers import NO_PROVIDER_ERROR, build_providers, load_assignments
+    from core.providers import load_env, load_assignments
+    from ai.models import choose, complete
     assign = load_assignments()
     prov_id = (agent.get("provider") or assign.get("default_provider") or "").strip()
-    if not prov_id:
-        raise RuntimeError(NO_PROVIDER_ERROR)
+    prov = choose(prov_id,load_env())
     model_override = agent.get("model") or None
-    provs = build_providers()
-    prov = provs.get(prov_id)
-    if prov is None or not prov.available():
-        raise RuntimeError(NO_PROVIDER_ERROR)
     system = (
         f"أنت «{agent['label']}» ({agent.get('code', agent['id'])}) داخل فريق مكتب فني هندسي متعدد الوكلاء.\n"
         f"تخصصك: {agent.get('role', '')}\n"
@@ -218,7 +218,7 @@ def ask_provider(agent, text, context=""):
     if context:
         messages.append({"role": "user", "content": "سياق المحادثة والمشروع الحالي:\n" + context})
     messages.append({"role": "user", "content": text})
-    return prov.chat(messages, system=system, model_override=model_override), prov
+    return complete(prov, messages, system, model_override), prov
 
 
 def _recent_transcript(limit=12):
@@ -340,13 +340,14 @@ def process_message(text, template):
 
 
 def _recent_cad_files():
-    out = []
-    for d in (UPLOAD_DIR, HERE):
-        if os.path.isdir(d):
-            for f in sorted(os.listdir(d)):
-                if f.lower().endswith((".dxf", ".dwg")):
-                    out.append(os.path.join(d, f))
-    return out
+    active = STATE.get("drawing")
+    if active and os.path.isfile(active):
+        return [active]
+    if not os.path.isdir(UPLOAD_DIR):
+        return []
+    drawings = [os.path.join(UPLOAD_DIR,f) for f in os.listdir(UPLOAD_DIR)
+                if f.lower().endswith((".dxf",".dwg"))]
+    return sorted(drawings, key=os.path.getmtime)
 
 
 # ---------------- HTTP ----------------
@@ -380,6 +381,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy","no-referrer")
         self.send_header("Content-Length", str(len(body)))
         if extra_headers:
             for k, v in extra_headers.items():
@@ -392,6 +394,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _extract_token(self):
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        if qs.get("t"):
+            return qs["t"][0]
         if qs.get("token"):
             return qs["token"][0]
         hdr = self.headers.get("X-Access-Token")
@@ -417,7 +421,7 @@ class Handler(BaseHTTPRequestHandler):
         tok = self._extract_token()
         if tok and tok == LAN_TOKEN:
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            return True, bool(qs.get("token"))
+            return True, bool(qs.get("token") or qs.get("t"))
         if path in ("/", "/index.html"):
             html = (
                 '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
@@ -428,8 +432,8 @@ class Handler(BaseHTTPRequestHandler):
                 'input{width:100%;padding:12px;border-radius:10px;border:1px solid #475569;background:#0F172A;color:#fff;font-size:16px;text-align:center;box-sizing:border-box;margin:12px 0}'
                 'button{width:100%;padding:12px;border:0;border-radius:10px;background:#0E7C66;color:#fff;font-size:16px;font-weight:700;cursor:pointer}</style></head>'
                 '<body><div class="card"><h2>ERTH — رمز دخول الشبكة المحلية</h2>'
-                '<p style="font-size:13px;color:#94A3B8">أدخل رمز الوصول الظاهر في نافذة الكمبيوتر (run.bat) أو افتح الرابط الكامل الذي يحتوي على token.</p>'
-                '<form method="GET" action="/"><input name="token" placeholder="أدخل الرمز" required autofocus>'
+                '<p style="font-size:13px;color:#94A3B8">أدخل رمز الشبكة من ملف .access_token على الكمبيوتر أو من إعدادات التشغيل.</p>'
+                '<form method="POST" action="/"><input type="password" name="token" placeholder="أدخل الرمز" required autofocus>'
                 '<button type="submit">دخول</button></form></div></body></html>'
             )
             self._send(401, html, "text/html; charset=utf-8")
@@ -445,7 +449,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-            status, result = workspace.request(self.command, path[8:], self.headers.get("Authorization", ""), query, body)
+            auth = self.headers.get("Authorization", "")
+            if not auth and query.get("key") and path == "/api/v1/inbox":
+                auth = "Bearer " + query.pop("key")[0]
+            status, result = workspace.request(self.command, path[8:], auth, query, body)
             if status == 200 and result.get("duplicate") is False:
                 emit(result["agent"], "result", body["text"], to_agent="user")
             self._json(result, status)
@@ -482,6 +489,9 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self._json({"error": "طول غير صالح"}, 400)
             return None
+        if path.startswith("/api/knowledge/") and length > 16500000:
+            self._json({"error":"قسّم الملف إلى أجزاء أصغر"},413)
+            return None
         if length > 1048576 and (path.startswith("/api/v1/") or getattr(self.server, "agents_only", False)):
             self._json({"error": "الطلب أكبر من الحد المسموح"}, 413)
             return None
@@ -501,7 +511,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         guide = re.fullmatch(r"/install/([\w-]+)\.md", path)
         if guide and any(a["id"] == guide[1] for a in default_roster()):
-            self._send(200, workspace.guide(guide[1]), "text/markdown; charset=utf-8")
+            from core.providers import load_assignments
+            agent = next(a for a in default_roster() if a["id"]==guide[1])
+            base = f"http://127.0.0.1:{self.server.server_port}"
+            if agent.get("category") == "cloud":
+                base = (os.getenv("ERTH_BRIDGE_URL") or load_assignments().get("tunnel_url") or base).rstrip("/")
+            try:
+                message = workspace.manage("prepare",agent,base)["message"]
+            except ValueError:
+                return self._json({"error":"راجع رابط الجسر"},400)
+            self._send(200, workspace.guide(guide[1])+"\n"+message, "text/markdown; charset=utf-8")
             return
         if getattr(self.server, "agents_only", False):
             return self._send(404, b"")
@@ -638,7 +657,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._send(204, b"", "image/x-icon")
             return
-        if path == "/api/windows/status":
+        if path in ("/api/windows/status","/api/platform/detect"):
             from core.windows_detect import detect_windows_apps
             self._json({"ok": True, **detect_windows_apps()})
             return
@@ -803,7 +822,8 @@ class Handler(BaseHTTPRequestHandler):
                     data = f.read()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Disposition", f'attachment; filename="{os.path.basename(target)}"')
+                filename = urllib.parse.quote(os.path.basename(target))
+                self.send_header("Content-Disposition", "attachment; filename*=UTF-8''"+filename)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -822,8 +842,29 @@ class Handler(BaseHTTPRequestHandler):
             return
         if getattr(self.server, "agents_only", False):
             return self._send(404, b"")
+        if path == "/" and LAN_TOKEN:
+            import secrets
+            supplied = urllib.parse.parse_qs(raw.decode("utf8","replace")).get("token", [""])[0]
+            if secrets.compare_digest(supplied.encode(), LAN_TOKEN.encode()):
+                return self._send(303,b"",extra_headers={"Location":"/","Cache-Control":"no-store","Set-Cookie":f"mf_token={LAN_TOKEN}; HttpOnly; SameSite=Lax; Path=/"})
         if not self._check_lan_auth(path)[0]:
             return
+        if path.startswith("/api/knowledge/"):
+            from api.knowledge import dispatch
+            try:
+                if self.headers.get_content_type() != "application/json" or self.headers.get("Sec-Fetch-Site") == "cross-site":
+                    return self._json({"error":"طلب غير مسموح"},403)
+                data = json.loads(raw)
+                if not isinstance(data,dict):
+                    raise TypeError
+                result = dispatch(path.rsplit("/",1)[1],data)
+                return self._send(200,json.dumps(result,ensure_ascii=False),extra_headers={"Cache-Control":"no-store"})
+            except ValueError as exc:
+                return self._json({"error":str(exc) if str(exc)[:1] >= "ء" else "تحقق من البيانات المدخلة"},400)
+            except (KeyError,TypeError):
+                return self._json({"error":"بيانات غير مكتملة"},400)
+            except Exception:
+                return self._json({"error":"تعذر فتح فهرس المشروع. تحقق من مساحة التخزين."},500)
         if path in ("/api/link/prepare", "/api/link/issue", "/api/link/revoke"):
             return self._manage(path, raw)
 
@@ -883,8 +924,14 @@ class Handler(BaseHTTPRequestHandler):
             if text.startswith("__template__:"):
                 self._json({"ok": True, "template": template})
                 return
-            if workspace.SECRET.search(text):
+            if clean(text) != text:
                 return self._json({"error":"لا ترسل مفتاح الربط في الشات"}, 400)
+            if text.startswith("/rag "):
+                from ai.workflow import chat_lookup
+                try:
+                    return self._json({"ok":True,**chat_lookup(text[5:],emit)})
+                except ValueError as exc:
+                    return self._json({"error":str(exc)},400)
             workspace.owner_message(text)
             emit("user", "user", text, to_agent="planner")
             threading.Thread(target=process_message, args=(text, template), daemon=True).start()
@@ -897,11 +944,14 @@ class Handler(BaseHTTPRequestHandler):
                 import base64
                 body = json.loads(raw.decode("utf-8"))
                 name = os.path.basename(body.get("name") or "drawing.dxf")
-                data = base64.b64decode(body.get("data_base64") or "")
+                if not name.lower().endswith((".dxf",".dwg")) or any(ord(c)<32 for c in name):
+                    raise ValueError("اختر لوحة DWG أو DXF")
+                data = base64.b64decode(body.get("data_base64") or "",validate=True)
                 os.makedirs(UPLOAD_DIR, exist_ok=True)
                 p = os.path.join(UPLOAD_DIR, name)
                 with open(p, "wb") as f:
                     f.write(data)
+                STATE.update(drawing=p,last_outputs=None)
                 emit("system", "system", f"تم رفع اللوحة: {name} ({len(data)//1024} KB)")
                 self._json({"ok": True, "name": name, "path": p})
             except Exception as e:
@@ -911,19 +961,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/runfile":
             try:
                 body = json.loads(raw.decode("utf-8"))
-                p = body.get("path") or ""
-                if not os.path.exists(p):
+                drawings = _recent_cad_files()
+                p = body.get("path") or (drawings[-1] if drawings else "")
+                if not p or p not in drawings or not os.path.isfile(p):
                     self._json({"ok": False, "error": "المسار غير موجود"}, 400)
                     return
                 emit("user", "user", f"تشغيل الحصر على: {os.path.basename(p)}")
-                threading.Thread(target=self._runfile_bg, args=(p,), daemon=True).start()
+                WRITES.submit(self._runfile_bg,p)
                 self._json({"ok": True})
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, 400)
             return
 
         if path == "/api/demo":
-            threading.Thread(target=self._demo_bg, daemon=True).start()
+            WRITES.submit(self._demo_bg)
             self._json({"ok": True})
             return
 
@@ -944,7 +995,9 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path in ("/api/revit/build", "/api/cad/draw", "/api/asd/send"):
-            threading.Thread(target=self._dispatch_bg, args=(path,), daemon=True).start()
+            if self.headers.get("X-ERTH-Approval") != "write":
+                return self._json({"error":"يلزم اعتماد الكتابة من الواجهة"},403)
+            WRITES.submit(self._dispatch_bg, path)
             self._json({"ok": True})
             return
 
@@ -954,7 +1007,15 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 body = {}
             kind = body.get("kind") or "model"
-            threading.Thread(target=self._export_bg, args=(kind,), daemon=True).start()
+            from core.exports import EXPORTERS
+            if kind not in EXPORTERS and kind != "revit_pkg":
+                return self._json({"error":"تصدير غير معروف"},400)
+            drawings = _recent_cad_files()
+            if not drawings:
+                return self._json({"error":"ارفع لوحة أولاً"},400)
+            if STATE.get("last_outputs"):
+                STATE["last_outputs"].pop(kind,None)
+            WRITES.submit(self._export_bg, kind, drawings[-1])
             self._json({"ok": True})
             return
 
@@ -1230,7 +1291,9 @@ class Handler(BaseHTTPRequestHandler):
         set_status("survey", "working")
         try:
             from make_demo import make_demo
-            p = make_demo(os.path.join(HERE, "demo_plan.dxf"))
+            os.makedirs(OUT_DIR,exist_ok=True)
+            p = make_demo(os.path.join(OUT_DIR, "demo_plan.dxf"))
+            STATE.update(drawing=p,last_outputs=None)
             emit("system", "system", "تم توليد اللوحة التجريبية")
             run_office_tool(p, emit_agent="survey")
             set_status("survey", "done")
@@ -1238,12 +1301,12 @@ class Handler(BaseHTTPRequestHandler):
             emit("survey", "result", f"خطأ: {e}")
             set_status("survey", "error")
 
-    def _current_plan(self):
+    def _current_plan(self, drawing=None):
         """خطة العناصر من آخر لوحة (DXF أو DWG محوّل) — نفس البيانات اللي المحاكاة بترسمها."""
         files = _recent_cad_files()
         if not files:
             raise RuntimeError("لا توجد لوحة بعد — ارفع DXF/DWG أو شغّل اللوحة التجريبية الأول.")
-        src = files[-1]
+        src = drawing or files[-1]
         if src.lower().endswith(".dwg"):
             from core.dwg_convert import convert_dwg_to_dxf
             src = convert_dwg_to_dxf(src)
@@ -1328,10 +1391,10 @@ class Handler(BaseHTTPRequestHandler):
             emit(agent, "result", f"خطأ أثناء الإرسال: {e}")
             set_status(agent, "error")
 
-    def _export_bg(self, kind):
+    def _export_bg(self, kind, drawing):
         set_status("survey", "working")
         try:
-            plan = self._current_plan()
+            plan = self._current_plan(drawing)
             os.makedirs(OUT_DIR, exist_ok=True)
             from core.exports import EXPORTERS
             if kind == "revit_pkg":
@@ -1342,6 +1405,14 @@ class Handler(BaseHTTPRequestHandler):
                 script = os.path.join(OUT_DIR, "build_in_revit.py")
                 r = subprocess.run([sys.executable, os.path.join(HERE, "tools", "pyrevit_gen.py"), pj, script],
                                    capture_output=True, text=True, timeout=60)
+                r.check_returncode()
+                import zipfile
+                package = os.path.join(OUT_DIR,"revit_pkg.zip")
+                with zipfile.ZipFile(package,"w",zipfile.ZIP_DEFLATED) as archive:
+                    archive.write(pj,"plan.json")
+                    archive.write(script,"build_in_revit.py")
+                if _recent_cad_files()[-1] == drawing:
+                    STATE["last_outputs"] = {**(STATE["last_outputs"] or {}),kind:package}
                 emit("revit", "result",
                      f"حزمة Revit جاهزة في output/: plan.json ({len(plan['elements'])} عنصر) + build_in_revit.py "
                      "— نفّذ السكربت داخل Revit عبر pyRevit أو Dynamo Python. "
@@ -1350,6 +1421,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             fname, fn = EXPORTERS.get(kind, EXPORTERS["model"])
             p = fn(plan, os.path.join(OUT_DIR, fname))
+            if _recent_cad_files()[-1] == drawing:
+                STATE["last_outputs"] = {**(STATE["last_outputs"] or {}),kind:p}
             names = {"section": "السيكشن", "model": "موديل DXF", "stl": "STL ثلاثي الأبعاد", "ifc": "IFC"}
             emit("survey", "result", f"تم تصدير {names.get(kind, kind)}: output/{fname} ({os.path.getsize(p)//1024} KB) — نفس العناصر اللي اترسمت في المحاكاة بالظبط.")
             set_status("survey", "done")
@@ -1405,9 +1478,9 @@ def main():
         lan_ip = _get_lan_ip()
         print("==================================================")
         print("وضع الموبايل (LAN / Wi-Fi) مفعّل مع حماية برمز دخول:")
-        print(f"  رمز الوصول (PIN/Token): {LAN_TOKEN}")
+        print("  استخدم رمز الشبكة المحدد عند التشغيل أو المخزّن في .access_token")
         print(f"  افتح الرابط ده على موبايلك الأندرويد (نفس الواي فاي):")
-        print(f"  http://{lan_ip}:{args.port}/?token={LAN_TOKEN}")
+        print(f"  http://{lan_ip}:{args.port}/")
         print("==================================================")
     print("لإيقاف الخادم: Ctrl+C")
     if not args.no_browser:

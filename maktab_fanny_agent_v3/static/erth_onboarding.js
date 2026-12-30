@@ -389,7 +389,7 @@
           <div class="erth-tile-badge" style="background:${a.color || '#6366F1'}">${esc(tileInitials(a.label))}</div>
           <span class="erth-status-pill ${st}">${stTxt}</span>
         </div>
-        <div class="erth-tile-name">${esc(a.label)}</div>
+        <div class="erth-tile-name" dir="auto">${esc(a.label)}</div>
         <div class="erth-tile-meta">${t('cloudTag')}</div>
       </button>`;
     }).join('') + `<button type="button" class="erth-more-btn" id="erthCloudMoreBtn">${CLOUD_EXPANDED ? t('less') : t('more')}</button>`;
@@ -398,13 +398,13 @@
     lg.innerHTML = localShown.map(a => {
       const isInst = Boolean(a.installed);
       const st = a.connected || isInst ? 'ok' : 'off';
-      const stTxt = a.connected ? t('connected') : a.category === 'local' && !a.cmd ? t('waiting') : (isInst ? t('installed') : t('notInstalled'));
+      const stTxt = window.ERTH_OFFLINE ? t('localTag') : a.connected ? t('connected') : a.category === 'local' && !a.cmd ? t('waiting') : (isInst ? t('installed') : t('notInstalled'));
       return `<button type="button" class="erth-tile" data-local-id="${a.id}">
         <div class="erth-tile-top">
           <div class="erth-tile-badge" style="background:${a.color || '#8B5CF6'}">${esc(tileInitials(a.label))}</div>
           <span class="erth-status-pill ${st}">${stTxt}</span>
         </div>
-        <div class="erth-tile-name">${esc(a.label)}</div>
+        <div class="erth-tile-name" dir="auto">${esc(a.label)}</div>
         <div class="erth-tile-meta">${a.cmd ? `CLI: ${a.cmd}` : t('localTag')}</div>
       </button>`;
     }).join('') + `<button type="button" class="erth-more-btn" id="erthLocalMoreBtn">${LOCAL_EXPANDED ? t('less') : t('more')}</button>`;
@@ -422,6 +422,11 @@
   }
 
   async function refreshCatalog() {
+    if (window.ERTH_OFFLINE) {
+      CATALOG = window.ERTH_OFFLINE;
+      renderCatalog();
+      return;
+    }
     try {
       const r = await fetch('/api/agents/catalog');
       const j = await r.json();
@@ -712,6 +717,21 @@
   window.addEventListener('DOMContentLoaded', async () => {
     injectDOM();
     applyLang();
+    if (window.ERTH_OFFLINE) {
+      const browse = document.createElement('button');
+      browse.className = 'erth-btn-secondary';
+      browse.textContent = 'استعراض الوكلاء على الجهاز';
+      browse.onclick = openFirstAgent;
+      document.querySelector('.erth-auth-btns').append(browse);
+      document.addEventListener('click', e => {
+        if (e.target.closest('[data-local-id],[data-cloud-id],#erthGoogleBtn,#erthEmailToggleBtn,#erthCustomCloudBtn,#erthCustomLocalBtn,#erthSkipTopBtn,#erthSkipBottomBtn')) {
+          e.stopPropagation();
+          window.connectOffice();
+        }
+      }, true);
+      openAuth();
+      return;
+    }
     // Add compact "ربط وكيل / الدخول" button inside main topbar
     const kpis = document.querySelector('header.topbar .theme-dots');
     if (kpis && !q('erthHdrOpenBtn')) {
