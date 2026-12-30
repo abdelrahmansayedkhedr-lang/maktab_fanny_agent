@@ -78,17 +78,23 @@ def _apply_assignments(roster):
                 if ov.get("role"):
                     a["role"] = ov["role"]
         for c in (data.get("custom_agents") or []):
+            cat = c.get("category") or ("cloud" if c.get("kind") == "cloud_only" else "local")
+            conn_lbl = c.get("connection_label") or (
+                "سحابة — ربط مباشر هنا" if cat == "cloud" else "على كمبيوترك — ربط محلي"
+            )
             roster.append({
                 "id": c["id"],
                 "label": c.get("label", c["id"]),
                 "code": c.get("code", c["id"][:6].upper()),
-                "kind": c.get("kind", "provider"),
+                "kind": c.get("kind", "cloud_only" if cat == "cloud" else "provider"),
+                "category": cat,
+                "connection_label": conn_lbl,
                 "group": "custom",
                 "color": c.get("color", "#0D9488"),
                 "provider": c.get("provider", "stub"),
                 "model": c.get("model", ""),
                 "webhook_url": c.get("webhook_url", ""),
-                "role": c.get("role", "وكيل مخصص"),
+                "role": c.get("role", f"وكيل مخصص ({conn_lbl})"),
             })
     except Exception:
         pass
@@ -122,22 +128,23 @@ def default_roster():
         {"id": "cad",        "code": "CAD",     "label": "AutoCAD",               "group": "bim",   "color": "#B91C1C", "kind": "tool",     "provider": None,   "model": "", "role": "رسم الموديل في AutoCAD عبر COM API أو DXF"},
         {"id": "asd",        "code": "ASD",     "label": "ASD تسليح",             "group": "bim",   "color": "#991B1B", "kind": "tool",     "provider": None,   "model": "", "role": "تفاصيل التسليح الإنشائي في ASD"},
     ]
+    from core.local_agents import CLOUD_COLORS
     for a in detect_cli_agents():
         roster.append({
-            "id": a["id"], "code": a["cmd"].upper(), "label": a["label"] + " (CLI)",
-            "group": "cli", "color": "#374151", "kind": "cli",
+            "id": a["id"], "code": a["cmd"].upper()[:6], "label": a["label"] + " (CLI)",
+            "group": "cli", "color": a.get("color", "#374151"), "kind": "cli",
+            "category": "local", "connection_label": a["connection_label"],
+            "cmd": a["cmd"], "path": a["path"],
             "provider": None, "model": "", "installed": a["installed"],
-            "role": a["note"] + ("" if a["installed"] else " — غير مثبت على الجهاز"),
+            "role": a["note"] + ("" if a["installed"] else " — غير مثبّت على الجهاز"),
         })
-    cloud_colors = {
-        "muse": "#4F46E5", "instinct": "#111827", "hyv": "#059669",
-        "cue": "#0284C7", "manus": "#EA580C", "grok_ext": "#1F2937",
-    }
     for cid, label, note in CLOUD_ONLY:
         roster.append({
-            "id": cid, "code": label.replace(".", "").upper()[:6], "label": label,
-            "group": "cloud", "color": cloud_colors.get(cid, "#64748B"),
-            "kind": "cloud_only", "provider": None, "model": "", "role": note,
+            "id": cid, "code": label.replace(".", "").replace(" ", "").upper()[:6], "label": label,
+            "group": "cloud", "color": CLOUD_COLORS.get(cid, "#6366F1"),
+            "kind": "cloud_only", "category": "cloud",
+            "connection_label": "سحابة — ربط مباشر هنا",
+            "provider": None, "model": "", "role": note,
         })
     return _apply_assignments(roster)
 
@@ -180,10 +187,8 @@ def ask_provider(agent, text, context=""):
     provs = build_providers()
     prov = provs.get(prov_id)
     if prov is None or not prov.available():
-        # لو المزود المختار مش جاهز، نوضح للمستخدم بصراحة ونستخدم Stub مؤقتًا لتجنب تعطل الشات
-        stub = provs["stub"]
         raise RuntimeError(
-            f"المزود '{prov_id}' غير مضبوط بعد (أدخل مفتاح API من تبويب «الربط والنماذج» أو اختر Stub للاختبار)."
+            f"لا يوجد مزود نموذج حقيقي مضبوط لـ '{prov_id}'. افتح تبويب «الربط والنماذج» وأدخل مفتاح API (Gemini / OpenRouter / FreeLLM / OpenAI-compatible) في ملف .env المحلي، أو اختر Stub صراحةً للاختبار."
         )
     system = (
         f"أنت «{agent['label']}» ({agent.get('code', agent['id'])}) داخل فريق مكتب فني هندسي متعدد الوكلاء.\n"
@@ -396,12 +401,12 @@ class Handler(BaseHTTPRequestHandler):
             html = (
                 '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
                 '<meta name="viewport" content="width=device-width,initial-scale=1">'
-                '<title>رمز الدخول — مكتب فني</title>'
+                '<title>رمز الدخول — ERTH</title>'
                 '<style>body{font-family:sans-serif;background:#0F172A;color:#F8FAFC;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}'
                 '.card{background:#1E293B;padding:24px;border-radius:16px;max-width:360px;width:100%;text-align:center}'
                 'input{width:100%;padding:12px;border-radius:10px;border:1px solid #475569;background:#0F172A;color:#fff;font-size:16px;text-align:center;box-sizing:border-box;margin:12px 0}'
                 'button{width:100%;padding:12px;border:0;border-radius:10px;background:#0E7C66;color:#fff;font-size:16px;font-weight:700;cursor:pointer}</style></head>'
-                '<body><div class="card"><h2>🔒 رمز دخول الشبكة المحلية</h2>'
+                '<body><div class="card"><h2>ERTH — رمز دخول الشبكة المحلية</h2>'
                 '<p style="font-size:13px;color:#94A3B8">أدخل رمز الوصول الظاهر في نافذة الكمبيوتر (run.bat) أو افتح الرابط الكامل الذي يحتوي على token.</p>'
                 '<form method="GET" action="/"><input name="token" placeholder="أدخل الرمز" required autofocus>'
                 '<button type="submit">دخول</button></form></div></body></html>'
@@ -416,7 +421,7 @@ class Handler(BaseHTTPRequestHandler):
         ok_auth, set_cookie = self._check_lan_auth(path)
         if not ok_auth:
             return
-        # --- جسر الربط (Pachat model): صندوق الوارد للوكيل الخارجي ---
+        # --- جسر الربط (ERTH Bridge): صندوق الوارد وحالة كود الربط للوكيل الخارجي ---
         m = re.match(r"^/bridge/([^/]+)/inbox$", path)
         if m:
             from core.bridge import poll_inbox, get_pairing
@@ -427,6 +432,115 @@ class Handler(BaseHTTPRequestHandler):
                 return
             p = get_pairing(code)
             self._json({"ok": True, "messages": msgs, "agent": p["agent_id"] if p else ""})
+            return
+        m = re.match(r"^/bridge/([^/]+)/status$", path)
+        if m:
+            from core.bridge import get_pairing
+            code = m.group(1)
+            p = get_pairing(code)
+            if not p:
+                self._json({"ok": False, "error": "كود ربط غير صالح أو منتهٍ"}, 404)
+                return
+            self._json({
+                "ok": True,
+                "code": code,
+                "agent_id": p["agent_id"],
+                "label": p["label"],
+                "status": p["status"],
+                "last_seen": p["last_seen"],
+                "connected": p["status"] == "connected",
+            })
+            return
+        # --- مسارات الدخول الحقيقي (ERTH Auth) ---
+        if path == "/api/auth/me":
+            from core.auth import extract_session_token, get_session
+            tok = extract_session_token(self.headers)
+            user = get_session(tok)
+            self._json({"ok": True, "authenticated": bool(user), "user": user})
+            return
+        if path == "/api/auth/magic":
+            from core.auth import verify_magic_token
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            mtok = (qs.get("token") or [""])[0]
+            res = verify_magic_token(mtok)
+            if res.get("ok"):
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"erth_session={res['token']}; HttpOnly; SameSite=Lax; Path=/; Max-Age={60*60*24*30}")
+                self.send_header("Location", "/?welcome=1")
+                self.end_headers()
+            else:
+                self._send(400, f"<!DOCTYPE html><html lang='ar' dir='rtl'><body style='font-family:sans-serif;background:#0F172A;color:#fff;padding:40px;text-align:center'><h2>تعذّر الدخول</h2><p>{res.get('error','')}</p><a href='/' style='color:#34D399'>العودة إلى ERTH</a></body></html>", "text/html; charset=utf-8")
+            return
+        if path == "/api/auth/google/status":
+            from core.auth import google_oauth_status
+            host_hdr = self.headers.get("Host") or f"127.0.0.1:{self.server.server_port}"
+            scheme = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
+            self._json(google_oauth_status(f"{scheme}://{host_hdr}"))
+            return
+        if path == "/api/auth/google/start":
+            from core.auth import google_auth_url
+            host_hdr = self.headers.get("Host") or f"127.0.0.1:{self.server.server_port}"
+            scheme = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
+            url, info = google_auth_url(f"{scheme}://{host_hdr}")
+            if not url:
+                self._json({"ok": False, **info}, 400)
+                return
+            self.send_response(302)
+            self.send_header("Location", url)
+            self.end_headers()
+            return
+        if path == "/api/auth/google/callback":
+            from core.auth import google_exchange_code
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            code = (qs.get("code") or [""])[0]
+            state = (qs.get("state") or [""])[0]
+            host_hdr = self.headers.get("Host") or f"127.0.0.1:{self.server.server_port}"
+            scheme = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
+            try:
+                res = google_exchange_code(code, state, f"{scheme}://{host_hdr}")
+            except Exception as e:
+                res = {"ok": False, "error": str(e)}
+            if res.get("ok"):
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"erth_session={res['token']}; HttpOnly; SameSite=Lax; Path=/; Max-Age={60*60*24*30}")
+                self.send_header("Location", "/?welcome=1")
+                self.end_headers()
+            else:
+                self._send(400, f"<!DOCTYPE html><html lang='ar' dir='rtl'><body style='font-family:sans-serif;background:#0F172A;color:#fff;padding:40px;text-align:center'><h2>تعذّر الدخول عبر Google</h2><p>{res.get('error','')}</p><a href='/' style='color:#34D399'>العودة إلى ERTH</a></body></html>", "text/html; charset=utf-8")
+            return
+        if path == "/api/agents/catalog":
+            try:
+                from core.local_agents import detect_cli_agents, get_cloud_catalog
+                from core.bridge import agent_status
+                from core.providers import load_assignments
+                cloud = get_cloud_catalog()
+                for c in cloud:
+                    c["bridge_status"] = agent_status(c["id"])
+                    c["connected"] = c["bridge_status"] == "connected"
+                local = detect_cli_agents()
+                assign = load_assignments()
+                custom = []
+                for ca in (assign.get("custom_agents") or []):
+                    cat = ca.get("category") or ("cloud" if ca.get("kind") == "cloud_only" else "local")
+                    entry = dict(ca)
+                    entry["category"] = cat
+                    entry["connection_label"] = ca.get("connection_label") or (
+                        "سحابة — ربط مباشر هنا" if cat == "cloud" else "على كمبيوترك — ربط محلي"
+                    )
+                    if cat == "cloud":
+                        entry["bridge_status"] = agent_status(ca["id"])
+                        entry["connected"] = entry["bridge_status"] == "connected"
+                    custom.append(entry)
+                self._json({
+                    "ok": True,
+                    "cloud": cloud,
+                    "local": local,
+                    "custom": custom,
+                    "tunnel_url": assign.get("tunnel_url", ""),
+                    "any_connected": any(x.get("connected") for x in cloud) or any(x.get("connected") for x in custom),
+                })
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 500)
             return
         if path == "/manifest.webmanifest":
             p = os.path.join(STATIC_DIR, "manifest.webmanifest")
@@ -613,6 +727,48 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlparse(self.path).path
         length = int(self.headers.get("Content-Length", 0) or 0)
         raw = self.rfile.read(length) if length else b""
+
+        # --- مسارات الدخول الحقيقي (ERTH Auth POST) ---
+        if path == "/api/auth/email/request":
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+                from core.auth import request_email_login
+                host_hdr = self.headers.get("Host") or f"127.0.0.1:{self.server.server_port}"
+                scheme = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
+                res = request_email_login(body.get("email", ""), f"{scheme}://{host_hdr}")
+                self._json(res, 200 if res.get("ok") else 400)
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        if path == "/api/auth/email/verify":
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+                from core.auth import verify_email_code
+                res = verify_email_code(body.get("email", ""), body.get("code", ""))
+                if not res.get("ok"):
+                    self._json(res, 400)
+                    return
+                hdrs = {"Set-Cookie": f"erth_session={res['token']}; HttpOnly; SameSite=Lax; Path=/; Max-Age={60*60*24*30}"}
+                self._send(
+                    200,
+                    json.dumps({"ok": True, "user": res["user"]}, ensure_ascii=False),
+                    extra_headers=hdrs,
+                )
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+
+        if path == "/api/auth/logout":
+            from core.auth import extract_session_token, revoke_session
+            tok = extract_session_token(self.headers)
+            revoke_session(tok)
+            self._send(
+                200,
+                json.dumps({"ok": True}, ensure_ascii=False),
+                extra_headers={"Set-Cookie": "erth_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"},
+            )
+            return
 
         if path == "/api/chat":
             try:
@@ -855,46 +1011,68 @@ class Handler(BaseHTTPRequestHandler):
                     save_assignments(assign)
                     self._json({"ok": True})
                     return
-                cid = re.sub(r"[^a-zA-Z0-9_\-]", "", (body.get("id") or "").lower())
+                raw_label = (body.get("label") or body.get("name") or "").strip()
+                raw_id = (body.get("id") or "").strip().lower()
+                cid = re.sub(r"[^a-zA-Z0-9_\-]", "", raw_id)
+                if not cid and raw_label:
+                    import hashlib
+                    cid = "custom_" + hashlib.sha1(raw_label.encode("utf-8")).hexdigest()[:6]
                 if not cid:
-                    self._json({"ok": False, "error": "اكتب معرّف إنجليزي قصير مثل architect أو qa_bot"}, 400)
+                    self._json({"ok": False, "error": "يرجى إدخال اسم الوكيل المخصص."}, 400)
                     return
+                category = (body.get("category") or "").strip().lower()
+                if category not in ("cloud", "local"):
+                    category = "cloud" if body.get("kind") == "cloud_only" else "local"
+                conn_label = (
+                    "سحابة — ربط مباشر هنا" if category == "cloud" else "على كمبيوترك — ربط محلي"
+                )
                 entry = {
                     "id": cid,
-                    "label": (body.get("label") or cid).strip(),
-                    "code": (body.get("code") or cid[:6].upper()).strip().upper(),
-                    "kind": body.get("kind") or "provider",
-                    "color": body.get("color") or "#0D9488",
+                    "label": raw_label or cid,
+                    "code": (body.get("code") or cid.replace("custom_", "")[:6].upper()).strip().upper(),
+                    "kind": "cloud_only" if category == "cloud" else (body.get("kind") or "provider"),
+                    "category": category,
+                    "connection_label": conn_label,
+                    "color": body.get("color") or ("#6366F1" if category == "cloud" else "#8B5CF6"),
                     "provider": body.get("provider") or "stub",
                     "model": body.get("model") or "",
                     "webhook_url": body.get("webhook_url") or "",
-                    "role": body.get("role") or "وكيل مخصص في فريق المكتب الفني",
+                    "role": body.get("role") or f"وكيل مخصص ({conn_label})",
                 }
                 assign["custom_agents"] = [c for c in customs if c.get("id") != cid] + [entry]
                 save_assignments(assign)
-                emit("system", "system", f"تم إضافة وكيل جديد للمجموعة: @{cid} ({entry['label']})")
+                emit("system", "system", f"تم إضافة وكيل جديد للمجموعة: @{cid} ({entry['label']}) — {conn_label}")
                 self._json({"ok": True, "agent": entry})
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, 400)
             return
 
-        # --- إنشاء كود ربط لوكيل خارجي (Muse/Instinct/hyv./Cue/Manus/Grok) ---
+        # --- إنشاء كود ربط لوكيل خارجي (يدعم agent و agent_id معًا) ---
         if path == "/api/pair":
             try:
-                body = json.loads(raw.decode("utf-8"))
-                agent_id = body.get("agent_id") or body.get("agent") or "external"
-                label = body.get("label") or agent_id
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+                agent_id = (body.get("agent_id") or body.get("agent") or "external").strip()
+                label = (body.get("label") or agent_id).strip()
                 from core.bridge import create_pairing, setup_message
                 from core.providers import load_assignments
                 assign = load_assignments()
                 code = create_pairing(agent_id, label)
                 tunnel = (assign.get("tunnel_url") or "").strip().rstrip("/")
                 base_url = tunnel or f"http://127.0.0.1:{self.server.server_port}"
+                tunnel_needed = ("127.0.0.1" in base_url) or ("localhost" in base_url)
                 msgs = setup_message(label, code, base_url)
                 emit("system", "system",
                      f"تم إنشاء كود ربط لـ {label}: {code} — الجسر: {base_url}")
-                self._json({"ok": True, "code": code, "base_url": base_url,
-                            "message_ar": msgs["ar"], "message_en": msgs["en"]})
+                self._json({
+                    "ok": True,
+                    "agent_id": agent_id,
+                    "label": label,
+                    "code": code,
+                    "base_url": base_url,
+                    "tunnel_needed": tunnel_needed,
+                    "message_ar": msgs["ar"],
+                    "message_en": msgs["en"],
+                })
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, 400)
             return

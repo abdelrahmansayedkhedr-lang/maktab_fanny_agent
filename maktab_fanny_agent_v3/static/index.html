@@ -9,7 +9,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icon-192.png">
-<title>Maktab Fanny Studio — 12 وكيل تخصصي + Revit · موديل واحد</title>
+<title>ERTH — مساحة العمل الهندسية متعددة الوكلاء</title>
+<link rel="stylesheet" href="/static/erth_onboarding.css">
 <style>
   @font-face{font-family:'Cairo';src:url('/fonts/Cairo-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
   @font-face{font-family:'Cairo';src:url('/fonts/Cairo-SemiBold.ttf') format('truetype');font-weight:600;font-display:swap}
@@ -309,10 +310,10 @@
 
 <header class="topbar">
   <div class="brand-wrap">
-    <div class="brand-badge">B4</div>
+    <div class="brand-badge" style="background:linear-gradient(135deg,#10B981,#0EA5E9,#6366F1);font-size:11px;letter-spacing:.05em">ERTH</div>
     <div style="min-width:0">
-      <div class="brand-title" id="projTitle">BUILDING 4 · 12 وكيل تخصصي + REVIT · موديل واحد</div>
-      <div class="brand-sub">محاكاة حية + شات جماعي مترابط (API / CLI / جسر Pachat / Webhook)</div>
+      <div class="brand-title" id="projTitle">ERTH · 12 وكيل تخصصي + REVIT · موديل واحد</div>
+      <div class="brand-sub">محاكاة حية + شات جماعي مترابط (API / CLI / جسر ERTH / Webhook)</div>
     </div>
   </div>
   <div class="tabs">
@@ -763,7 +764,7 @@ async function loadSim(source='showcase'){
     const d = await r.json();
     if(!d.ok) return;
     SIM = d;
-    $('#projTitle').textContent = d.title;
+    $('#projTitle').textContent = String(d.title || 'ERTH · 12 وكيل تخصصي + REVIT · موديل واحد').replace(/BUILDING\s*4/ig, 'ERTH');
     $('#floorHeading').textContent = d.floor || 'GROUND FLOOR';
     $('#scrubber').max = Math.max(0, d.elements.length);
     $('#srcToggleBtn').textContent = 'المصدر: ' + (source === 'showcase' ? 'Building 4' : 'لوحة DXF');
@@ -1655,5 +1656,6 @@ window.addEventListener('resize', fitCanvases);
   setInterval(pollRoster, 4000);
 })();
 </script>
+<script src="/static/erth_onboarding.js"></script>
 </body>
 </html>
