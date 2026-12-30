@@ -49,42 +49,11 @@ def _get_app():
                 f"التفاصيل: {e}")
 
 
-def draw_plan_in_autocad(plan, save_dwg_path=None, mock=False):
-    """يرسم كائنات حقيقية في AutoCAD: LWPOLYLINE مغلقة للحوائط/البلاطات + بلوك MF_ELEM بـ ATTRIB (ID/NAME/TYPE/LEVEL/MATERIAL/HOST/DIAMETER) + XDATA.
-    يرجع تقرير حالة لكل عنصر بنفس رقمه في المانيفست.
-    mock=True يستخدم كائنًا وهميًا للاختبار المحلي فقط (يُعلَّم صراحة في التقرير)."""
+def draw_plan_in_autocad(plan, save_dwg_path=None):
+    """يرسم كائنات حقيقية في AutoCAD عبر COM على ويندوز: LWPOLYLINE مغلقة + بلوك MF_ELEM بـ ATTRIB + XDATA."""
     results = []
-    if mock:
-        class _MS:
-            def AddLine(self, a, b):
-                return ("mock-line", a, b)
-            def AddText(self, text, point, height):
-                return ("mock-text", text)
-            def AddLightWeightPolyline(self, pts):
-                return ("mock-lwpoly", pts)
-            def InsertBlock(self, point, name, xs, ys, zs, rot):
-                return ("mock-insert", name, point)
-        class _Doc:
-            ModelSpace = _MS()
-            def __init__(self):
-                self.Blocks = _Blocks()
-        class _Blocks:
-            def Add(self, base, name):
-                return _Blk()
-            def Item(self, name):
-                return _Blk()
-        class _Blk:
-            def AddLine(self, a, b):
-                return ("mock-blk-line", a, b)
-            def AddAttDef(self, height, tag, prompt, point, text):
-                return ("mock-attdef", tag)
-        class _App:
-            ActiveDocument = _Doc()
-        app = _App()
-        tested_with = "MOCK (اختبار محلي — ليس AutoCAD حقيقيًا)"
-    else:
-        app = _get_app()
-        tested_with = "AutoCAD COM حقيقي"
+    app = _get_app()
+    tested_with = "AutoCAD COM حقيقي"
     doc = app.ActiveDocument
     ms = doc.ModelSpace
     # بلوك الكائن MF_ELEM مرة واحدة

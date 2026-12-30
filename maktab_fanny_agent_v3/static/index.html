@@ -1129,32 +1129,39 @@ async function loadConnections(){
   const d = await r.json();
   if(!d.ok) return;
 
-  const opts = d.providers.map(p =>
+  const opts = '<option value="">— بدون مزود افتراضي —</option>' + d.providers.map(p =>
     `<option value="${esc(p.id)}">${esc(p.label)} ${p.available ? '✓' : ''}</option>`
   ).join('');
   $('#defaultProviderSel').innerHTML = opts;
-  $('#defaultProviderSel').value = d.default_provider || 'stub';
+  $('#defaultProviderSel').value = d.default_provider || '';
   $('#caProvider').innerHTML = opts;
   $('#tunnelUrlInput').value = d.tunnel_url || '';
 
-  // Providers cards
-  $('#providersGrid').innerHTML = d.providers.map(p => `
+  // Providers cards (real HTTP providers only — no Stub)
+  $('#providersGrid').innerHTML = d.providers.map(p => {
+    const lt = p.last_test;
+    const ltHtml = lt
+      ? (lt.ok
+          ? `<span style="color:#10B981">آخر اختبار: ناجح ✓ (${lt.latency_ms||0}ms)</span>`
+          : `<span style="color:#EF4444">آخر اختبار: فشل — ${esc(lt.error_code||'ERR')}: ${esc(lt.error||'')}</span>`)
+      : 'لم يُختبر بعد';
+    return `
     <div class="conn-card">
       <div class="conn-head">
         <b>${esc(p.label)}</b>
-        <span class="badge ${p.is_stub ? 'stub' : (p.available ? 'on' : 'off')}">${p.is_stub ? 'تجريبي' : (p.available ? 'جاهز ✓' : 'غير مضبوط')}</span>
+        <span class="badge ${p.available ? 'on' : 'off'}">${p.available ? 'جاهز ✓' : 'غير مضبوط'}</span>
       </div>
       <div style="font-size:11px;color:var(--muted)">${esc(p.note)}</div>
       ${p.key_env ? `<div class="field"><label>API Key (${esc(p.key_env)})</label><input type="password" id="pk-${p.id}" placeholder="${p.has_key ? 'محفوظ: ' + esc(p.key_masked) : 'الصق المفتاح هنا'}" dir="ltr"></div>` : ''}
       ${p.model_env ? `<div class="field"><label>Model (${esc(p.model_env)})</label><input id="pm-${p.id}" value="${esc(p.model||'')}" dir="ltr"></div>` : ''}
       ${p.base_env ? `<div class="field"><label>Base URL (${esc(p.base_env)})</label><input id="pb-${p.id}" value="${esc(p.base_url||'')}" dir="ltr"></div>` : ''}
       <div style="display:flex;gap:6px;margin-top:4px">
-        ${p.id !== 'stub' ? `<button class="btn btn-primary" onclick='saveProvider(${JSON.stringify(p)})'>حفظ</button>` : ''}
+        <button class="btn btn-primary" onclick='saveProvider(${JSON.stringify(p)})'>حفظ</button>
         <button class="btn" onclick="testProv('${p.id}')">اختبار الاتصال</button>
       </div>
-      <div id="ptest-${p.id}" style="font-size:11px;color:var(--muted)"></div>
-    </div>
-  `).join('');
+      <div id="ptest-${p.id}" style="font-size:11px;color:var(--muted)">${ltHtml}</div>
+    </div>`;
+  }).join('');
 
   // Cloud Pachat bridge cards
   const cloud = d.roster.filter(a => a.kind === 'cloud_only');

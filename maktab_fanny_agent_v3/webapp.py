@@ -94,7 +94,7 @@ def _apply_assignments(roster):
                 "connection_label": conn_lbl,
                 "group": "custom",
                 "color": c.get("color", "#0D9488"),
-                "provider": c.get("provider", "stub"),
+                "provider": c.get("provider") or "",
                 "model": c.get("model", ""),
                 "webhook_url": c.get("webhook_url", ""),
                 "role": c.get("role", f"وكيل مخصص ({conn_lbl})"),
@@ -106,22 +106,22 @@ def _apply_assignments(roster):
 
 # ---------------- الوكلاء الافتراضيون ----------------
 def default_roster():
-    """قائمة الوكلاء الكاملة: 12 وكيل تخصصي (طراز Building 4) + BIM + Core AI + CLI + Pachat Cloud + Custom."""
+    """قائمة الوكلاء الكاملة: 12 وكيل تخصصي (طراز Building 4) + BIM + Core AI + CLI + Cloud + Custom."""
     from core.local_agents import detect_cli_agents, CLOUD_ONLY
     roster = [
         # --- النواة القيادية ---
-        {"id": "planner",    "code": "LEAD",    "label": "المشرف العام",          "group": "core",  "color": "#0F172A", "kind": "provider", "provider": "stub", "model": "", "role": "يقود الفريق ويوزع المهام ويتابع كل تسليم"},
+        {"id": "planner",    "code": "LEAD",    "label": "المشرف العام",          "group": "core",  "color": "#0F172A", "kind": "provider", "provider": "", "model": "", "role": "يقود الفريق ويوزع المهام ويتابع كل تسليم"},
         {"id": "survey",     "code": "SURVEY",  "label": "حصر الكميات",           "group": "core",  "color": "#0E7C66", "kind": "tool",     "provider": None,   "model": "", "role": "حصر كميات اللوحات DXF/DWG واستخراج المقايسة"},
-        {"id": "review",     "code": "REVIEW",  "label": "المراجع الهندسي",       "group": "core",  "color": "#DC2626", "kind": "provider", "provider": "stub", "model": "", "role": "مراجعة التعارضات وجودة الموديل (Pass 1/2/3)"},
+        {"id": "review",     "code": "REVIEW",  "label": "المراجع الهندسي",       "group": "core",  "color": "#DC2626", "kind": "provider", "provider": "", "model": "", "role": "مراجعة التعارضات وجودة الموديل (Pass 1/2/3)"},
         {"id": "pricing",    "code": "PRICING", "label": "التسعير والمقايسة",     "group": "core",  "color": "#B45309", "kind": "tool",     "provider": None,   "model": "", "role": "تسعير المقايسة وحساب التكلفة الإجمالية"},
-        # --- 11+ وكيل تخصصي (طراز الفيديو) ---
+        # --- 11+ وكيل تخصصي ---
         {"id": "walls",      "code": "WALLS",   "label": "الحوائط",               "group": "trade", "color": "#334155", "kind": "tool",     "provider": None,   "model": "", "role": "بناء الحوائط الداخلية والخارجية وحساب أطوالها"},
         {"id": "structure",  "code": "STRUCT",  "label": "الإنشائي والأعمدة",     "group": "trade", "color": "#475569", "kind": "tool",     "provider": None,   "model": "", "role": "الأعمدة والكمرات والبلاطات الإنشائية"},
         {"id": "curtain",    "code": "CURTAIN", "label": "الزجاج (Curtain)",      "group": "trade", "color": "#0284C7", "kind": "tool",     "provider": None,   "model": "", "role": "الواجهات الزجاجية والقطاعات الألمنيوم"},
         {"id": "floors",     "code": "FLOORS",  "label": "الأرضيات والغرف",       "group": "trade", "color": "#D97706", "kind": "tool",     "provider": None,   "model": "", "role": "تحديد الفراغات والبلاطات والتشطيبات الأرضية"},
         {"id": "stairs",     "code": "STAIRS",  "label": "السلالم",               "group": "trade", "color": "#2563EB", "kind": "tool",     "provider": None,   "model": "", "role": "السلالم والدرجات والدرابزين"},
         {"id": "openings",   "code": "DOORS",   "label": "الأبواب والشبابيك",     "group": "trade", "color": "#7C3AED", "kind": "tool",     "provider": None,   "model": "", "role": "توزيع الأبواب والشبابيك وأقواس الفتح"},
-        {"id": "facade",     "code": "FACADE",  "label": "الواجهات",              "group": "trade", "color": "#0891B2", "kind": "provider", "provider": "stub", "model": "", "role": "تصميم ومراجعة الواجهات والكسوات"},
+        {"id": "facade",     "code": "FACADE",  "label": "الواجهات",              "group": "trade", "color": "#0891B2", "kind": "provider", "provider": "", "model": "", "role": "تصميم ومراجعة الواجهات والكسوات"},
         {"id": "plumb",      "code": "PLUMB",   "label": "السباكة",               "group": "trade", "color": "#059669", "kind": "tool",     "provider": None,   "model": "", "role": "تمديدات المياه والصرف ووحدات السباكة"},
         {"id": "hvac",       "code": "HVAC",    "label": "التكييف",               "group": "trade", "color": "#EA580C", "kind": "tool",     "provider": None,   "model": "", "role": "مسارات دكت التكييف والتهوية"},
         {"id": "elec",       "code": "ELEC",    "label": "الكهرباء",              "group": "trade", "color": "#CA8A04", "kind": "tool",     "provider": None,   "model": "", "role": "وحدات الإنارة واللوحات الكهربائية"},
@@ -182,17 +182,17 @@ def run_office_tool(file_path, emit_agent="survey"):
 
 
 def ask_provider(agent, text, context=""):
-    """يسأل مزود نموذج (Gemini/OpenRouter/OpenAI/Claude/Grok/DeepSeek/Groq/FreeLLM/Ollama/Stub) باسم وكيل معين."""
-    from core.providers import build_providers, load_assignments
+    """يسأل مزود نموذج حقيقي مربوط بالوكيل — ممنوع أي رد مخترع أو Stub."""
+    from core.providers import NO_PROVIDER_ERROR, build_providers, load_assignments
     assign = load_assignments()
-    prov_id = agent.get("provider") or assign.get("default_provider") or "stub"
+    prov_id = (agent.get("provider") or assign.get("default_provider") or "").strip()
+    if not prov_id:
+        raise RuntimeError(NO_PROVIDER_ERROR)
     model_override = agent.get("model") or None
     provs = build_providers()
     prov = provs.get(prov_id)
     if prov is None or not prov.available():
-        raise RuntimeError(
-            f"لا يوجد مزود نموذج حقيقي مضبوط لـ '{prov_id}'. افتح تبويب «الربط والنماذج» وأدخل مفتاح API (Gemini / OpenRouter / FreeLLM / OpenAI-compatible) في ملف .env المحلي، أو اختر Stub صراحةً للاختبار."
-        )
+        raise RuntimeError(NO_PROVIDER_ERROR)
     system = (
         f"أنت «{agent['label']}» ({agent.get('code', agent['id'])}) داخل فريق مكتب فني هندسي متعدد الوكلاء.\n"
         f"تخصصك: {agent.get('role', '')}\n"
@@ -313,9 +313,9 @@ def process_message(text, template):
                     set_status(aid, "done")
             else:
                 # أي وكيل (provider أو tool في وضع نقاش) يستخدم الموديل المخصص له أو الافتراضي
-                emit(aid, "thinking", f"جاري التحليل والرد ({agent.get('provider') or 'stub'})…", to_agent=next_id)
+                emit(aid, "thinking", f"جاري التحليل والرد ({agent.get('provider') or 'غير مربوط'})…", to_agent=next_id)
                 out, prov = ask_provider(agent, text, context=transcript)
-                tag = " [Stub]" if getattr(prov, "is_stub", False) else f" [{prov.name}]"
+                tag = f" [{prov.name}]"
                 emit(aid, "result", out + tag, to_agent=next_id)
                 set_status(aid, "done")
         except Exception as e:
@@ -549,6 +549,18 @@ class Handler(BaseHTTPRequestHandler):
                 })
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, 500)
+            return
+        if path == "/favicon.ico":
+            p = os.path.join(STATIC_DIR, "erth_logo_pro.jpg")
+            if os.path.exists(p):
+                with open(p, "rb") as f:
+                    self._send(200, f.read(), "image/jpeg")
+            else:
+                self._send(204, b"", "image/x-icon")
+            return
+        if path == "/api/windows/status":
+            from core.windows_detect import detect_windows_apps
+            self._json({"ok": True, **detect_windows_apps()})
             return
         if path == "/manifest.webmanifest":
             p = os.path.join(STATIC_DIR, "manifest.webmanifest")
@@ -1274,8 +1286,24 @@ def main():
     emit("system", "system", "مساحة عمل المكتب الفني جاهزة. ارفع لوحة DXF/DWG أو جرّب اللوحة التجريبية، ثم اكتب طلبك في الشات (جرّب: @survey احصر اللوحة).")
 
     host = "0.0.0.0" if args.lan else args.host
-    if args.lan or args.token:
-        LAN_TOKEN = args.token.strip() or secrets.token_urlsafe(9)
+    is_local_bind = host in ("127.0.0.1", "localhost", "::1")
+    if args.lan or args.token or not is_local_bind:
+        tok_file = os.path.join(HERE, ".access_token")
+        tok = (args.token or os.environ.get("ERTH_ACCESS_TOKEN") or "").strip()
+        if not tok and os.path.exists(tok_file):
+            try:
+                tok = open(tok_file, encoding="utf-8").read().strip()
+            except Exception:
+                tok = ""
+        if not tok:
+            tok = secrets.token_urlsafe(18)
+            try:
+                with open(tok_file, "w", encoding="utf-8") as f:
+                    f.write(tok + "\n")
+                os.chmod(tok_file, 0o600)
+            except Exception:
+                pass
+        LAN_TOKEN = tok
 
     server = ThreadingHTTPServer((host, args.port), Handler)
     local_url = f"http://127.0.0.1:{args.port}/"

@@ -19,3 +19,7 @@ error_log.txt
 **/error_log.txt
 uploads/
 **/uploads/
+backend/.venv/
+backend/data/
+.pytest_cache/
+

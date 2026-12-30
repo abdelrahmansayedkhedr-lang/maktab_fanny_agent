@@ -1,19 +1,8 @@
 # -*- coding: utf-8 -*-
-"""مزودات النماذج (Multi-Provider + Per-Agent Routing):
-كل مزود بيقدّم واجهة موحدة chat(messages, system=None) -> text.
-المفاتيح تُقرأ وتُحفظ في ملف .env محلي على جهاز المستخدم فقط ولا تُطبع أو تُرجَع كاملةً عبر HTTP.
-المزودات المدعومة:
-  - gemini        : Google Gemini
-  - openrouter    : OpenRouter (Claude, GPT, Grok, DeepSeek, Llama, Qwen...)
-  - openai        : OpenAI API
-  - anthropic     : Anthropic Claude API
-  - groq          : Groq (سريع جدًا)
-  - deepseek      : DeepSeek API
-  - grok          : xAI Grok API
-  - freellm       : FreeLLM أو أي بوابة OpenAI-compatible
-  - openai_compat : أي نقطة OpenAI-compatible مخصصة
-  - ollama        : محلي على الجهاز (من غير مفتاح)
-  - stub          : مزود اختبار محلي (تجريبي فقط)
+"""مزودات النماذج الحقيقية فقط (Multi-Provider + Per-Agent Routing):
+- لا يوجد أي مزود Stub افتراضي في مسار التشغيل الإنتاجي.
+- كل عميل HTTP حقيقي يتضمن مهلة زمنية، إعادة محاولة محدودة للأعطال المؤقتة، وتصنيف أخطاء واضح بالعربية.
+- المفاتيح تُقرأ وتُحفظ في ملف .env المحلي على جهاز المستخدم فقط ولا تُطبع أو تُرجَع كاملة عبر HTTP.
 """
 import json
 import os
@@ -24,7 +13,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_PATH = os.path.join(HERE, ".env")
 ASSIGN_PATH = os.path.join(HERE, "agent_assignments.json")
-
+NO_PROVIDER_ERROR = "لا يوجد مزود مضبوط لهذا الوكيل — املأ المفتاح في تبويب الربط والنماذج"
 
 PROVIDER_CATALOG = [
     {
@@ -33,10 +22,10 @@ PROVIDER_CATALOG = [
         "kind": "native",
         "key_env": "GEMINI_API_KEY",
         "model_env": "GEMINI_MODEL",
-        "base_env": "",
+        "base_env": "GEMINI_BASE_URL",
         "default_base": "https://generativelanguage.googleapis.com",
         "default_model": "gemini-2.0-flash",
-        "note": "ممتاز للسرعة والتكلفة المجانية في AI Studio",
+        "note": "ربط مباشر مع Google Gemini API (AI Studio)",
     },
     {
         "id": "openrouter",
@@ -113,7 +102,7 @@ PROVIDER_CATALOG = [
         "base_env": "FREELLM_BASE_URL",
         "default_base": "",
         "default_model": "",
-        "note": "أي بوابة مجانية متوافقة مع OpenAI",
+        "note": "أي بوابة متوافقة مع OpenAI",
     },
     {
         "id": "openai_compat",
@@ -137,17 +126,6 @@ PROVIDER_CATALOG = [
         "default_model": "qwen2.5:7b",
         "note": "يعمل محليًا على جهازك بدون إنترنت أو مفتاح",
     },
-    {
-        "id": "stub",
-        "label": "Stub (اختبار محلي تجريبي)",
-        "kind": "stub",
-        "key_env": "",
-        "model_env": "",
-        "base_env": "",
-        "default_base": "",
-        "default_model": "stub-local",
-        "note": "لاختبار تسلسل الوكلاء والشات قبل إدخال مفاتيح حقيقية",
-    },
 ]
 
 
@@ -163,7 +141,6 @@ def load_env(path=None):
                     continue
                 k, v = line.split("=", 1)
                 env[k.strip()] = v.strip().strip('"').strip("'")
-    # Allow OS environment variables as fallback
     for k, v in os.environ.items():
         if k not in env and v:
             env[k] = v
@@ -207,13 +184,13 @@ def mask_secret(val):
 
 
 def load_assignments(path=None):
-    """قراءة تخصيصات الوكلاء والوكلاء المخصصين وإعدادات النفق (Tunnel)."""
     path = path or ASSIGN_PATH
     default = {
         "default_provider": "",
         "tunnel_url": "",
-        "agents": {},          # agent_id -> {provider, model, mode, webhook_url, role}
-        "custom_agents": [],   # [{id, label, role, color, mode, provider, model, webhook_url}]
+        "agents": {},
+        "custom_agents": [],
+        "last_tests": {},
     }
     if os.path.exists(path):
         try:
@@ -233,17 +210,52 @@ def save_assignments(data, path=None):
     return data
 
 
-def _http_post_json(url, payload, headers, timeout=90):
-    data = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(
-        url, data=data, headers={"Content-Type": "application/json", **headers}
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+def classify_http_error(code, body=""):
+    """تصنيف أخطاء HTTP بالعربية بوضوح بدون ابتلاع أي تفاصيل."""
+    snippet = (body or "").strip().replace("\n", " ")[:220]
+    if code in (401, 403):
+        return "AUTH_401", f"مفتاح غير صالح أو صلاحية مرفوضة ({code})" + (f" — {snippet}" if snippet else "")
+    if code == 429:
+        return "QUOTA_429", f"الحصة منتهية أو تم تجاوز حد الطلبات (429)" + (f" — {snippet}" if snippet else "")
+    if code == 404:
+        return "MODEL_404", f"الموديل أو الرابط غير موجود (404)" + (f" — {snippet}" if snippet else "")
+    if code >= 500:
+        return "SERVER_5XX", f"خطأ خادم المزود ({code})" + (f" — {snippet}" if snippet else "")
+    return f"HTTP_{code}", f"خطأ HTTP {code}" + (f" — {snippet}" if snippet else "")
 
 
 class ProviderError(Exception):
-    pass
+    def __init__(self, message, error_code="PROVIDER_ERROR"):
+        super().__init__(message)
+        self.error_code = error_code
+
+
+def _http_post_json(url, payload, headers, timeout=60, retries=2):
+    """إرسال POST JSON مع مهلة زمنية وإعادة محاولة محدودة للأعطال المؤقتة (5xx / شبكة)."""
+    data = json.dumps(payload).encode("utf-8")
+    last_err = None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(
+            url, data=data, headers={"Content-Type": "application/json", **headers}
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "ignore")
+            code, msg = classify_http_error(e.code, body)
+            if e.code >= 500 and attempt < retries:
+                time.sleep(0.4 * (attempt + 1))
+                last_err = ProviderError(msg, code)
+                continue
+            raise ProviderError(msg, code)
+        except Exception as e:
+            last_err = ProviderError(f"خطأ شبكة أو انتهت المهلة الزمنية: {e}", "NETWORK_TIMEOUT")
+            if attempt < retries:
+                time.sleep(0.4 * (attempt + 1))
+                continue
+            raise last_err
+    raise last_err or ProviderError("فشل الاتصال بالمزود.", "NETWORK_TIMEOUT")
 
 
 class GeminiProvider:
@@ -251,12 +263,13 @@ class GeminiProvider:
     label = "Google Gemini"
     is_stub = False
 
-    def __init__(self, api_key, model="gemini-2.0-flash"):
+    def __init__(self, api_key, model="gemini-2.0-flash", base_url="https://generativelanguage.googleapis.com"):
         self.api_key = api_key
         self.model = model or "gemini-2.0-flash"
+        self.base_url = (base_url or "https://generativelanguage.googleapis.com").rstrip("/")
 
     def available(self):
-        return bool(self.api_key)
+        return bool(self.api_key and self.model)
 
     def chat(self, messages, system=None, model_override=None):
         mdl = model_override or self.model
@@ -267,21 +280,12 @@ class GeminiProvider:
         payload = {"contents": contents}
         if system:
             payload["systemInstruction"] = {"parts": [{"text": system}]}
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{mdl}:generateContent?key={self.api_key}"
-        )
-        try:
-            out = _http_post_json(url, payload, {})
-        except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8", "ignore")[:300]
-            raise ProviderError(f"Gemini HTTP {e.code}: {body}")
-        except Exception as e:
-            raise ProviderError(f"Gemini: {e}")
+        url = f"{self.base_url}/v1beta/models/{mdl}:generateContent?key={self.api_key}"
+        out = _http_post_json(url, payload, {})
         try:
             return out["candidates"][0]["content"]["parts"][0]["text"]
         except Exception:
-            raise ProviderError(f"Gemini: رد غير متوقع: {str(out)[:300]}")
+            raise ProviderError(f"Gemini: رد غير متوقع: {str(out)[:240]}", "BAD_RESPONSE")
 
 
 class AnthropicProvider:
@@ -295,7 +299,7 @@ class AnthropicProvider:
         self.base_url = (base_url or "https://api.anthropic.com").rstrip("/")
 
     def available(self):
-        return bool(self.api_key)
+        return bool(self.api_key and self.model)
 
     def chat(self, messages, system=None, model_override=None):
         mdl = model_override or self.model
@@ -310,18 +314,12 @@ class AnthropicProvider:
             "x-api-key": self.api_key,
             "anthropic-version": "2023-06-01",
         }
-        try:
-            out = _http_post_json(self.base_url + "/v1/messages", payload, headers)
-        except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8", "ignore")[:300]
-            raise ProviderError(f"Claude HTTP {e.code}: {body}")
-        except Exception as e:
-            raise ProviderError(f"Claude: {e}")
+        out = _http_post_json(self.base_url + "/v1/messages", payload, headers)
         try:
             blocks = out.get("content") or []
             return "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         except Exception:
-            raise ProviderError(f"Claude: رد غير متوقع: {str(out)[:300]}")
+            raise ProviderError(f"Claude: رد غير متوقع: {str(out)[:240]}", "BAD_RESPONSE")
 
 
 class OpenAICompatProvider:
@@ -351,19 +349,13 @@ class OpenAICompatProvider:
             headers["Authorization"] = f"Bearer {self.api_key}"
         if self.name == "openrouter":
             headers["HTTP-Referer"] = "http://127.0.0.1:8765"
-            headers["X-Title"] = "Maktab Fanny Agent Studio"
+            headers["X-Title"] = "ERTH Multi-Agent Workspace"
         url = self.base_url + "/chat/completions"
-        try:
-            out = _http_post_json(url, {"model": mdl, "messages": msgs}, headers)
-        except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8", "ignore")[:300]
-            raise ProviderError(f"{self.label}: HTTP {e.code} — {body}")
-        except Exception as e:
-            raise ProviderError(f"{self.label}: {e}")
+        out = _http_post_json(url, {"model": mdl, "messages": msgs}, headers)
         try:
             return out["choices"][0]["message"]["content"]
         except Exception:
-            raise ProviderError(f"{self.label}: رد غير متوقع: {str(out)[:300]}")
+            raise ProviderError(f"{self.label}: رد غير متوقع: {str(out)[:240]}", "BAD_RESPONSE")
 
 
 class OllamaProvider:
@@ -388,56 +380,28 @@ class OllamaProvider:
         if system:
             msgs.append({"role": "system", "content": system})
         msgs += [{"role": m.get("role", "user"), "content": m.get("content", "")} for m in messages]
-        try:
-            out = _http_post_json(
-                self.base_url + "/api/chat",
-                {"model": mdl, "messages": msgs, "stream": False},
-                {},
-            )
-        except Exception as e:
-            raise ProviderError(f"Ollama: {e}")
+        out = _http_post_json(
+            self.base_url + "/api/chat",
+            {"model": mdl, "messages": msgs, "stream": False},
+            {},
+        )
         try:
             return out["message"]["content"]
         except Exception:
-            raise ProviderError(f"Ollama: رد غير متوقع: {str(out)[:300]}")
-
-
-class StubProvider:
-    """مزود اختبار محلي — مُعلَّم بوضوح إنه تجريبي."""
-    name = "stub"
-    label = "مزود اختبار (Stub — تجريبي)"
-    is_stub = True
-    model = "stub-local"
-
-    def available(self):
-        return True
-
-    def chat(self, messages, system=None, model_override=None):
-        last = messages[-1].get("content", "") if messages else ""
-        # Extract role hint from system prompt for a cleaner simulated handoff
-        role_hint = ""
-        if system:
-            first_line = system.splitlines()[0]
-            role_hint = first_line[:90]
-        return (
-            f"استلمت المهمة ({role_hint or 'وكيل'}). "
-            f"راجعت الرسالة: «{last[:180]}» — "
-            f"الرد ده تجريبي من Stub للتأكد من ترابط الشات. فعّل أي مفتاح API من تبويب «الربط والنماذج» للحصول على ردود ذكاء اصطناعي حقيقية."
-        )
+            raise ProviderError(f"Ollama: رد غير متوقع: {str(out)[:240]}", "BAD_RESPONSE")
 
 
 def build_providers(env=None):
-    """يبني كل المزودات من .env."""
+    """يبني كل المزودات الحقيقية فقط من .env."""
     env = env if env is not None else load_env()
     provs = {}
     for spec in PROVIDER_CATALOG:
         pid = spec["id"]
-        if pid == "stub":
-            provs[pid] = StubProvider()
-        elif pid == "gemini":
+        if pid == "gemini":
             provs[pid] = GeminiProvider(
                 env.get(spec["key_env"], ""),
                 env.get(spec["model_env"], spec["default_model"]),
+                env.get(spec["base_env"], spec["default_base"]),
             )
         elif pid == "anthropic":
             provs[pid] = AnthropicProvider(
@@ -462,9 +426,11 @@ def build_providers(env=None):
 
 
 def get_connections_snapshot():
-    """يرجّع حالة كل المزودات بدون كشف أي مفتاح سري كامل."""
+    """يرجّع حالة كل المزودات بدون كشف أي مفتاح سري كامل + نتيجة آخر اختبار فعلي."""
     env = load_env()
     provs = build_providers(env)
+    assign = load_assignments()
+    last_tests = assign.get("last_tests") or {}
     out = []
     for spec in PROVIDER_CATALOG:
         pid = spec["id"]
@@ -485,26 +451,52 @@ def get_connections_snapshot():
             "model": model_val,
             "base_url": base_val,
             "available": bool(p and p.available()),
-            "is_stub": bool(p and getattr(p, "is_stub", False)),
+            "is_stub": False,
+            "last_test": last_tests.get(pid),
         })
     return out
 
 
 def test_provider(provider_id, model_override=None):
-    """يختبر اتصال مزود واحد فعليًا ويرجّع الزمن والنتيجة."""
+    """يختبر اتصال مزود واحد فعليًا ويحفظ نتيجة آخر اختبار وتصنيف الخطأ."""
     provs = build_providers()
     p = provs.get(provider_id)
     if not p:
-        return {"ok": False, "error": f"مزود غير معروف: {provider_id}"}
+        return {"ok": False, "error_code": "UNKNOWN_PROVIDER", "error": f"مزود غير معروف: {provider_id}"}
     if not p.available():
-        return {"ok": False, "error": f"المزود {p.label} غير مضبوط بعد (راجع المفتاح أو العنوان)."}
+        res = {"ok": False, "error_code": "NOT_CONFIGURED", "error": NO_PROVIDER_ERROR}
+        _record_last_test(provider_id, res)
+        return res
     t0 = time.time()
     try:
-        reply = p.chat([{"role": "user", "content": "قل: متصل بنجاح فقط"}],
-                       system="أجب بجملة قصيرة جدًا بالعربية.",
-                       model_override=model_override)
+        reply = p.chat(
+            [{"role": "user", "content": "قل: متصل بنجاح فقط"}],
+            system="أجب بجملة قصيرة جدًا بالعربية.",
+            model_override=model_override,
+        )
         ms = int((time.time() - t0) * 1000)
-        return {"ok": True, "latency_ms": ms, "reply": reply[:200], "is_stub": bool(getattr(p, "is_stub", False))}
+        res = {"ok": True, "latency_ms": ms, "reply": reply[:200], "error_code": "", "error": ""}
+    except ProviderError as e:
+        ms = int((time.time() - t0) * 1000)
+        res = {"ok": False, "latency_ms": ms, "error_code": e.error_code, "error": str(e)}
     except Exception as e:
         ms = int((time.time() - t0) * 1000)
-        return {"ok": False, "latency_ms": ms, "error": str(e)}
+        res = {"ok": False, "latency_ms": ms, "error_code": "UNKNOWN", "error": str(e)}
+    _record_last_test(provider_id, res)
+    return res
+
+
+def _record_last_test(provider_id, result):
+    try:
+        assign = load_assignments()
+        tests = assign.setdefault("last_tests", {})
+        tests[provider_id] = {
+            "ok": bool(result.get("ok")),
+            "latency_ms": result.get("latency_ms", 0),
+            "error_code": result.get("error_code", ""),
+            "error": str(result.get("error", ""))[:200],
+            "ts": int(time.time()),
+        }
+        save_assignments(assign)
+    except Exception:
+        pass

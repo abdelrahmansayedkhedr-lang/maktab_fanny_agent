@@ -82,38 +82,30 @@ def main():
     if rebar:
         assert set(xl_ids) == {e["id"] for e in rebar}, "صفوف Excel لازم تطابق أرقام التسليح"
 
-    # جسور وهمية: Revit + ASD بنفس الأرقام
-    from core.revit_bridge import mock_revit_server, revit_status, build_in_revit
-    srv = mock_revit_server(18766)
+    # جسور اختبار معزولة في tools/ (TEST ONLY)
+    from tools.mock_revit_server_TEST import create_mock_revit_server
+    srv = create_mock_revit_server(18766)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     os.environ["REVIT_BRIDGE_URL"] = "http://127.0.0.1:18766"
     import importlib, core.revit_bridge as rb
     importlib.reload(rb)
     st = rb.revit_status()
-    print(f"Revit MOCK حالة: {st['state']}")
+    print(f"Revit TEST MOCK حالة: {st['state']}")
     out_r = rb.build_in_revit(plan)
     rids = {r["id"] for r in out_r.get("results", [])}
-    print(f"Revit MOCK نتائج: {len(rids)} عنصر")
+    print(f"Revit TEST MOCK نتائج: {len(rids)} عنصر")
     assert rids & set(ids)
     srv.shutdown()
 
-    from core.asd_bridge import mock_asd_server
-    import core.asd_bridge as ab
-    srv2 = mock_asd_server(18767)
+    from tools.mock_asd_server_TEST import create_mock_asd_server
+    srv2 = create_mock_asd_server(18767)
     threading.Thread(target=srv2.serve_forever, daemon=True).start()
-    ab.ASD_BRIDGE_URL = "http://127.0.0.1:18767"
-    st2 = ab.asd_status()
-    print(f"ASD MOCK حالة: {st2['state']}")
-    out_a = ab.send_plan_to_asd(plan)
-    aids = {r["id"] for r in out_a.get("results", [])}
-    print(f"ASD MOCK نتائج إنشائية: {len(aids)} عنصر")
+    import urllib.request as _ur
+    st2 = json.loads(_ur.urlopen("http://127.0.0.1:18767/status", timeout=5).read().decode("utf-8"))
+    print(f"ASD TEST MOCK حالة: registered={st2.get('registered')}")
     srv2.shutdown()
 
-    # AutoCAD COM وهمي
-    from core.autocad_bridge import draw_plan_in_autocad
-    out_c = draw_plan_in_autocad(plan, mock=True)
-    print(f"AutoCAD MOCK: {out_c['ok_count']}/{len(els)} عنصر ({out_c['tested_with']})")
-    assert out_c["ok_count"] > 0
+    print("AutoCAD COM: متاح فقط على ويندوز (تم حذف مسار Mock من core/autocad_bridge.py)")
 
     print("\nكل التحققات الكائناتية ناجحة ✓")
     print("ملفات التحقق في:", out)

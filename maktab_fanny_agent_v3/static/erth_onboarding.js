@@ -157,38 +157,51 @@
 <!-- Screen A: ERTH Login / Welcome -->
 <div class="erth-overlay" id="erthAuthScreen" role="dialog" aria-modal="true">
   <div class="erth-top">
-    <span style="font-size:12px;font-weight:700;color:#6EE7B7;letter-spacing:.08em">ERTH</span>
+    <div class="erth-brand-chip">
+      <img src="/static/erth_logo_pro.jpg" alt="ERTH" class="erth-brand-mini">
+      <span>ERTH</span>
+      <span class="erth-ver-pill">v8</span>
+    </div>
     <div class="erth-top-actions">
       <button class="erth-lang-btn" id="erthLangToggleA" type="button"></button>
     </div>
   </div>
   <div class="erth-auth-center">
-    <div class="erth-mascot-wrap">${ERTH_MASCOT_SVG}</div>
-    <h1 class="erth-wordmark">ERTH</h1>
-    <p class="erth-auth-sub" id="erthAuthSub"></p>
-    <div class="erth-auth-btns">
-      <button class="erth-btn-primary" id="erthEmailToggleBtn" type="button">
-        ${MAIL_ICON_SVG} <span id="erthEmailBtnTxt"></span>
-      </button>
-      <div class="erth-email-box" id="erthEmailBox">
-        <label style="font-size:12px;color:#CBD5E1" id="erthEmailLabel"></label>
-        <input class="erth-input" type="email" id="erthEmailInput" placeholder="name@example.com" autocomplete="email">
-        <button class="erth-btn-sm accent" id="erthEmailSendBtn" type="button"></button>
-        <div id="erthEmailNotice"></div>
-        <div id="erthCodeStep" style="display:none;flex-direction:column;gap:8px">
-          <input class="erth-input" type="text" id="erthCodeInput" maxlength="6" inputmode="numeric" style="text-align:center;letter-spacing:.25em;font-weight:700">
-          <button class="erth-btn-sm accent" id="erthVerifyBtn" type="button"></button>
-        </div>
+    <div class="erth-auth-card">
+      <div class="erth-logo-frame">
+        <img src="/static/erth_logo_pro.jpg" alt="ERTH Brand Logo" class="erth-logo-img">
       </div>
-      <button class="erth-btn-secondary" id="erthGoogleBtn" type="button">
-        ${GOOGLE_ICON_SVG} <span id="erthGoogleBtnTxt"></span>
-      </button>
-    </div>
-    <div class="erth-legal">
-      <span id="erthLegalPrefix"></span>
-      <button type="button" id="erthTermsLink"></button>
-      <span id="erthLegalAnd"></span>
-      <button type="button" id="erthPrivacyLink"></button>
+      <h1 class="erth-wordmark">ERTH</h1>
+      <p class="erth-auth-sub" id="erthAuthSub"></p>
+      <div class="erth-feature-pills" aria-label="ERTH Capabilities">
+        <span>🤖 12 سحابي + 16 محلي</span>
+        <span>📐 DXF / BIM / BOQ</span>
+        <span>🔒 API Keys مشفّرة</span>
+      </div>
+      <div class="erth-auth-btns">
+        <button class="erth-btn-primary" id="erthEmailToggleBtn" type="button">
+          ${MAIL_ICON_SVG} <span id="erthEmailBtnTxt"></span>
+        </button>
+        <div class="erth-email-box" id="erthEmailBox">
+          <label style="font-size:12px;color:#CBD5E1" id="erthEmailLabel"></label>
+          <input class="erth-input" type="email" id="erthEmailInput" placeholder="name@example.com" autocomplete="email">
+          <button class="erth-btn-sm accent" id="erthEmailSendBtn" type="button"></button>
+          <div id="erthEmailNotice"></div>
+          <div id="erthCodeStep" style="display:none;flex-direction:column;gap:8px">
+            <input class="erth-input" type="text" id="erthCodeInput" maxlength="6" inputmode="numeric" style="text-align:center;letter-spacing:.25em;font-weight:700">
+            <button class="erth-btn-sm accent" id="erthVerifyBtn" type="button"></button>
+          </div>
+        </div>
+        <button class="erth-btn-secondary" id="erthGoogleBtn" type="button">
+          ${GOOGLE_ICON_SVG} <span id="erthGoogleBtnTxt"></span>
+        </button>
+      </div>
+      <div class="erth-legal">
+        <span id="erthLegalPrefix"></span>
+        <button type="button" id="erthTermsLink"></button>
+        <span id="erthLegalAnd"></span>
+        <button type="button" id="erthPrivacyLink"></button>
+      </div>
     </div>
   </div>
 </div>
@@ -208,7 +221,7 @@
   </div>
   <div class="erth-first-wrap">
     <div class="erth-bubble-head">
-      <div class="erth-mascot-bubble">${ERTH_MASCOT_SVG}</div>
+      <div class="erth-mascot-bubble"><img src="/static/erth_logo_pro.jpg" alt="ERTH" style="width:100%;height:100%;object-fit:cover;border-radius:20px"></div>
       <h2 class="erth-first-title" id="erthFirstTitle"></h2>
       <p class="erth-first-sub" id="erthFirstSub"></p>
     </div>
