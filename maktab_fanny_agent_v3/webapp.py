@@ -221,10 +221,19 @@ def deliver(drawing,data):
     return run_office_tool(drawing,approved=data)
 
 
-def process_message(text, agents):
-    from core.local_agents import call_webhook_agent
+def ask_provider(agent, text, context=""):
     from ai.models import choose, complete
     from core import providers
+    if not agent.get("provider"):
+        raise RuntimeError(providers.NO_PROVIDER_ERROR)
+    model = choose(agent["provider"], providers.load_env())
+    messages = [dict(role="user", content=part) for part in (context, text) if part]
+    system = agent["label"] + " · " + agent.get("role", "")
+    return complete(model, messages, system, agent.get("model") or None), model
+
+
+def process_message(text, agents):
+    from core.local_agents import call_webhook_agent
     for a in agents:
         aid=a["id"]
         set_status(aid,"working")
@@ -240,11 +249,8 @@ def process_message(text, agents):
                 emit("manager","error","مزود حسابات فقط. استخدم أمر حصر وتسعير اللوحة",to_agent=aid)
                 set_status(aid,"error")
                 continue
-            elif a.get("provider"):
-                model=choose(a["provider"],providers.load_env())
-                reply=complete(model,[dict(role="user",content=text)],a["label"]+" · "+a["role"],a.get("model") or None)
             else:
-                raise ValueError
+                reply,_ = ask_provider(a,text)
             if not reply.strip(): raise ValueError
             emit(aid,"provider",reply,to_agent="user")
             set_status(aid,"done")
