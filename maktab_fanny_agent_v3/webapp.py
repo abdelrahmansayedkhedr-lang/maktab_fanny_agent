@@ -78,9 +78,12 @@ def _apply_assignments(roster):
                 if ov.get("role"):
                     a["role"] = ov["role"]
         for c in (data.get("custom_agents") or []):
-            cat = c.get("category") or ("cloud" if c.get("kind") == "cloud_only" else "local")
+            cat = (c.get("category") or "").lower()
+            if cat not in ("cloud", "local", "api"):
+                cat = "cloud" if c.get("kind") == "cloud_only" else "local"
             conn_lbl = c.get("connection_label") or (
-                "سحابة — ربط مباشر هنا" if cat == "cloud" else "على كمبيوترك — ربط محلي"
+                "سحابة — ربط مباشر هنا" if cat == "cloud"
+                else ("API Key — مفتاح في .env" if cat == "api" else "على كمبيوترك — ربط محلي")
             )
             roster.append({
                 "id": c["id"],
@@ -510,7 +513,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/agents/catalog":
             try:
-                from core.local_agents import detect_cli_agents, get_cloud_catalog
+                from core.local_agents import detect_cli_agents, get_cloud_catalog, CLOUD_COLLAPSED_COUNT, LOCAL_COLLAPSED_COUNT
                 from core.bridge import agent_status
                 from core.providers import load_assignments
                 cloud = get_cloud_catalog()
@@ -521,20 +524,25 @@ class Handler(BaseHTTPRequestHandler):
                 assign = load_assignments()
                 custom = []
                 for ca in (assign.get("custom_agents") or []):
-                    cat = ca.get("category") or ("cloud" if ca.get("kind") == "cloud_only" else "local")
+                    cat = (ca.get("category") or "").lower()
+                    if cat not in ("cloud", "local", "api"):
+                        cat = "cloud" if ca.get("kind") == "cloud_only" else "local"
                     entry = dict(ca)
                     entry["category"] = cat
                     entry["connection_label"] = ca.get("connection_label") or (
-                        "سحابة — ربط مباشر هنا" if cat == "cloud" else "على كمبيوترك — ربط محلي"
+                        "سحابة — ربط مباشر هنا" if cat == "cloud"
+                        else ("API Key — مفتاح في .env" if cat == "api" else "على كمبيوترك — ربط محلي")
                     )
-                    if cat == "cloud":
+                    if cat in ("cloud", "local"):
                         entry["bridge_status"] = agent_status(ca["id"])
                         entry["connected"] = entry["bridge_status"] == "connected"
                     custom.append(entry)
                 self._json({
                     "ok": True,
                     "cloud": cloud,
+                    "cloud_collapsed": CLOUD_COLLAPSED_COUNT,
                     "local": local,
+                    "local_collapsed": LOCAL_COLLAPSED_COUNT,
                     "custom": custom,
                     "tunnel_url": assign.get("tunnel_url", ""),
                     "any_connected": any(x.get("connected") for x in cloud) or any(x.get("connected") for x in custom),
@@ -1021,19 +1029,20 @@ class Handler(BaseHTTPRequestHandler):
                     self._json({"ok": False, "error": "يرجى إدخال اسم الوكيل المخصص."}, 400)
                     return
                 category = (body.get("category") or "").strip().lower()
-                if category not in ("cloud", "local"):
+                if category not in ("cloud", "local", "api"):
                     category = "cloud" if body.get("kind") == "cloud_only" else "local"
                 conn_label = (
-                    "سحابة — ربط مباشر هنا" if category == "cloud" else "على كمبيوترك — ربط محلي"
+                    "سحابة — ربط مباشر هنا" if category == "cloud"
+                    else ("API Key — مفتاح في .env" if category == "api" else "على كمبيوترك — ربط محلي")
                 )
                 entry = {
                     "id": cid,
                     "label": raw_label or cid,
                     "code": (body.get("code") or cid.replace("custom_", "")[:6].upper()).strip().upper(),
-                    "kind": "cloud_only" if category == "cloud" else (body.get("kind") or "provider"),
+                    "kind": "cloud_only" if category == "cloud" else ("provider" if category == "api" else (body.get("kind") or "provider")),
                     "category": category,
                     "connection_label": conn_label,
-                    "color": body.get("color") or ("#6366F1" if category == "cloud" else "#8B5CF6"),
+                    "color": body.get("color") or ("#6366F1" if category == "cloud" else ("#0EA5E9" if category == "api" else "#8B5CF6")),
                     "provider": body.get("provider") or "stub",
                     "model": body.get("model") or "",
                     "webhook_url": body.get("webhook_url") or "",

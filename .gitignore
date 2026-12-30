@@ -3,6 +3,10 @@
 **/.env
 agent_assignments.json
 **/agent_assignments.json
+.access_token
+**/.access_token
+.erth_sessions.json
+**/.erth_sessions.json
 
 # Python cache
 __pycache__/
@@ -13,3 +17,5 @@ __pycache__/
 # Runtime uploads/logs
 error_log.txt
 **/error_log.txt
+uploads/
+**/uploads/

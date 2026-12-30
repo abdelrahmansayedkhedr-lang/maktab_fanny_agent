@@ -45,7 +45,7 @@
   const I18N = {
     ar: {
       langBtn: 'EN',
-      authSub: 'مساحة عملك الهندسية المحلية متعددة الوكلاء — ربط حقيقي بدون أي Demo',
+      authSub: 'وكلاء ذكاء اصطناعي شخصيون مختلفون، في محادثة جماعية واحدة',
       btnEmail: 'المتابعة بالبريد الإلكتروني',
       btnGoogle: 'المتابعة باستخدام Google',
       emailLabel: 'أدخل بريدك الإلكتروني لإرسال كود التحقق (6 أرقام) أو رابط سحري:',
@@ -53,45 +53,46 @@
       codePlaceholder: 'أدخل الكود المكون من 6 أرقام',
       verifyBtn: 'تأكيد والدخول',
       legalPrefix: 'بالمتابعة فإنك توافق على',
-      terms: 'الشروط والأحكام',
+      terms: 'الشروط',
       privacy: 'سياسة الخصوصية',
       legalAnd: 'و',
       firstTitle: 'ربط أول وكيل',
-      firstSub: 'اختر وكيلًا سحابيًا أو محليًا لربطه فعليًا الآن — أو اربط لاحقًا من تبويب «الربط والنماذج».',
+      firstSub: 'اختر وكيلًا سحابيًا أو محليًا لربطه فعليًا الآن — أو اربط لاحقًا من الروستر في أي وقت.',
       cloudTitle: 'يعمل في السحابة',
       cloudSub: 'الربط هنا مباشرة',
       localTitle: 'يعمل على كمبيوترك',
-      localSub: 'الربط في تطبيق',
-      more: 'المزيد ▾',
-      less: 'عرض أقل ▴',
-      customBtn: 'وكيل غير موجود في القائمة',
-      skipLater: 'الربط لاحقًا والدخول إلى مساحة العمل',
-      connected: 'متصل ✓',
-      waiting: 'بانتظار النبضة',
-      notPaired: 'غير مربوط',
+      localSub: 'الربط في تطبيق ERTH لسطح المكتب',
+      more: 'المزيد',
+      less: 'عرض أقل',
+      customBtn: 'وكيلي غير موجود في القائمة',
+      skipLater: 'الربط لاحقًا',
+      connected: 'متصل',
+      waiting: 'في انتظار الربط',
+      notPaired: 'في انتظار الربط',
       installed: 'مثبّت',
-      notInstalled: 'غير مثبّت',
+      notInstalled: 'غير مثبت على هذا الجهاز',
       cloudTag: 'سحابة — ربط مباشر هنا',
       localTag: 'على كمبيوترك — ربط محلي',
+      apiTag: 'API Key',
       pairTitle: 'ربط سحابي حقيقي',
       pairCopyAr: 'نسخ الرسالة (عربي)',
       pairCopyEn: 'نسخ الرسالة (EN)',
-      pairWaiting: 'بانتظار أول نبضة heartbeat حقيقية من الوكيل… لا يظهر «متصل» إلا بعد وصولها.',
-      pairConnected: 'تم الاتصال بنجاح ✓ وصلت نبضة حقيقية من الوكيل.',
+      pairWaiting: 'في انتظار الربط — بانتظار أول نبضة Heartbeat حقيقية من الوكيل.',
+      pairConnected: 'متصل ✓ وصلت نبضة حقيقية من الوكيل.',
       tunnelWarn: 'ملاحظة: الجسر يعمل محليًا على 127.0.0.1. إذا كان الوكيل السحابي على الإنترنت فستحتاج رابط HTTPS عام (Tunnel مثل cloudflared أو ngrok) وتضعه في تبويب «الربط والنماذج».',
       close: 'إغلاق',
       logout: 'خروج',
       googleTitle: 'إعداد الدخول عبر Google OAuth',
       googleDesc: 'لم يتم ضبط مفاتيح Google OAuth في ملف .env بعد — لذلك لا يتم تسجيل دخول وهمي.',
       customTitle: 'إضافة وكيل مخصص',
-      customName: 'اسم الوكيل (عربي أو إنجليزي)',
-      customCat: 'طريقة الربط والتصنيف',
+      customName: 'اسم الوكيل (يدعم العربية)',
+      customCat: 'التصنيف وطريقة الربط',
       customSave: 'حفظ وإضافة للروستر',
       enterApp: 'فتح مساحة العمل',
     },
     en: {
       langBtn: 'عربي',
-      authSub: 'Your local multi-agent engineering workspace — real connections, zero demo.',
+      authSub: 'Different personal AI agents, in one group chat',
       btnEmail: 'Continue with Email',
       btnGoogle: 'Continue with Google',
       emailLabel: 'Enter your email to send a 6-digit code or magic link:',
@@ -99,26 +100,27 @@
       codePlaceholder: 'Enter 6-digit code',
       verifyBtn: 'Verify & Continue',
       legalPrefix: 'By continuing, you agree to the',
-      terms: 'Terms of Service',
+      terms: 'Terms',
       privacy: 'Privacy Policy',
       legalAnd: 'and',
       firstTitle: 'Connect your first agent',
-      firstSub: 'Choose a cloud or local agent to connect for real now — or connect later from the Connections tab.',
+      firstSub: 'Choose a cloud or local agent to connect for real now — or connect later from the roster.',
       cloudTitle: 'Runs in the cloud',
       cloudSub: 'Connect directly here',
       localTitle: 'Runs on your computer',
-      localSub: 'Connect in app',
-      more: 'More ▾',
-      less: 'Show less ▴',
-      customBtn: 'Agent not listed',
-      skipLater: 'Connect later and open workspace',
-      connected: 'Connected ✓',
-      waiting: 'Waiting heartbeat',
-      notPaired: 'Not paired',
+      localSub: 'Connect in ERTH desktop app',
+      more: 'More',
+      less: 'Show less',
+      customBtn: 'My agent is not in the list',
+      skipLater: 'Connect later',
+      connected: 'Connected',
+      waiting: 'Waiting to connect',
+      notPaired: 'Waiting to connect',
       installed: 'Installed',
-      notInstalled: 'Not installed',
+      notInstalled: 'Not installed on this device',
       cloudTag: 'Cloud — direct link here',
       localTag: 'On your computer — local link',
+      apiTag: 'API Key',
       pairTitle: 'Real Cloud Pairing',
       pairCopyAr: 'Copy Message (AR)',
       pairCopyEn: 'Copy Message (EN)',
@@ -286,6 +288,7 @@
     <select class="erth-input" id="erthCustomCatSelect">
       <option value="cloud">سحابة — ربط مباشر هنا</option>
       <option value="local">على كمبيوترك — ربط محلي</option>
+      <option value="api">API Key</option>
     </select>
     <div id="erthCustomNotice"></div>
     <div class="erth-modal-actions">
@@ -387,10 +390,10 @@
     const allCloud = [...(CATALOG.cloud || []), ...customCloud];
     const allLocal = [...(CATALOG.local || []), ...customLocal];
 
-    const cloudShown = CLOUD_EXPANDED ? allCloud : allCloud.slice(0, 4);
+    const cloudShown = CLOUD_EXPANDED ? allCloud : allCloud.slice(0, CATALOG.cloud_collapsed || 4);
     cg.innerHTML = cloudShown.map(a => {
       const st = a.connected ? 'ok' : (a.bridge_status === 'waiting' ? 'wait' : 'off');
-      const stTxt = a.connected ? t('connected') : (a.bridge_status === 'waiting' ? t('waiting') : t('notPaired'));
+      const stTxt = a.connected ? t('connected') : t('waiting');
       return `<button type="button" class="erth-tile" data-cloud-id="${a.id}" data-label="${a.label}">
         <div class="erth-tile-top">
           <div class="erth-tile-badge" style="background:${a.color || '#6366F1'}">${tileInitials(a.label)}</div>
@@ -399,13 +402,13 @@
         <div class="erth-tile-name">${a.label}</div>
         <div class="erth-tile-meta">${t('cloudTag')}</div>
       </button>`;
-    }).join('') + `<button type="button" class="erth-more-btn" id="erthCloudMoreBtn">${CLOUD_EXPANDED ? t('less') : t('more')} (${allCloud.length})</button>`;
+    }).join('') + `<button type="button" class="erth-more-btn" id="erthCloudMoreBtn">${CLOUD_EXPANDED ? t('less') : t('more')}</button>`;
 
-    const localShown = LOCAL_EXPANDED ? allLocal : allLocal.slice(0, 4);
+    const localShown = LOCAL_EXPANDED ? allLocal : allLocal.slice(0, CATALOG.local_collapsed || 8);
     lg.innerHTML = localShown.map(a => {
       const isInst = Boolean(a.installed);
       const st = isInst ? 'ok' : 'off';
-      const stTxt = a.category === 'local' && !a.cmd ? t('notPaired') : (isInst ? t('installed') : t('notInstalled'));
+      const stTxt = a.category === 'local' && !a.cmd ? t('waiting') : (isInst ? t('installed') : t('notInstalled'));
       return `<button type="button" class="erth-tile" data-local-id="${a.id}">
         <div class="erth-tile-top">
           <div class="erth-tile-badge" style="background:${a.color || '#8B5CF6'}">${tileInitials(a.label)}</div>
@@ -414,7 +417,7 @@
         <div class="erth-tile-name">${a.label}</div>
         <div class="erth-tile-meta">${a.cmd ? `CLI: ${a.cmd}` : t('localTag')}</div>
       </button>`;
-    }).join('') + `<button type="button" class="erth-more-btn" id="erthLocalMoreBtn">${LOCAL_EXPANDED ? t('less') : t('more')} (${allLocal.length})</button>`;
+    }).join('') + `<button type="button" class="erth-more-btn" id="erthLocalMoreBtn">${LOCAL_EXPANDED ? t('less') : t('more')}</button>`;
 
     q('erthCloudMoreBtn')?.addEventListener('click', () => { CLOUD_EXPANDED = !CLOUD_EXPANDED; renderCatalog(); });
     q('erthLocalMoreBtn')?.addEventListener('click', () => { LOCAL_EXPANDED = !LOCAL_EXPANDED; renderCatalog(); });
@@ -498,7 +501,8 @@
     if (agent.installed) {
       body.innerHTML = `<div class="erth-alert">✓ مثبّت ومكتشف فعليًا في PATH<br>الأمر: <code>${agent.cmd}</code><br>المسار: <code>${agent.path}</code></div><p style="margin-top:10px">يمكنك استدعاؤه مباشرة من الشات عبر <code>@${agent.id}</code> أو ربطه كـ«رفيق سطح مكتب» عبر الجسر المحلي بالزر أدناه.</p>`;
     } else if (agent.cmd) {
-      body.innerHTML = `<div class="erth-alert warn">⚠ غير مثبّت على هذا الجهاز (الأمر <code>${agent.cmd}</code> غير موجود في PATH).</div><p style="margin-top:10px">خطوات التفعيل:<br>1) ثبّت أداة <b>${agent.label}</b> على جهازك وأضف مسارها إلى <code>PATH</code>.<br>2) أو اضغط الزر أدناه لإنشاء كود ربط عبر جسر ERTH المحلي إذا كان تطبيق سطح المكتب لا يوفّر CLI.</p>`;
+      const steps = agent.install_steps_ar || `ثبّت أداة ${agent.label} على جهازك وأضف مسارها إلى PATH.`;
+      body.innerHTML = `<div class="erth-alert warn">⚠ غير مثبت على هذا الجهاز (الأمر <code>${agent.cmd}</code> غير موجود في PATH).</div><p style="margin-top:10px"><b>خطوات التثبيت والتفعيل:</b><br>${steps}</p><p style="margin-top:6px">أو اضغط الزر أدناه لإنشاء كود ربط عبر <b>تطبيق ERTH لسطح المكتب</b> على نفس الجهاز.</p>`;
     } else {
       body.innerHTML = `<div class="erth-alert">${t('localTag')}</div><p style="margin-top:10px">وكيل محلي مخصص. يمكنك إنشاء كود ربط له عبر جسر ERTH أو ضبط Webhook / مزود نموذج من تبويب «الربط والنماذج».</p>`;
     }
@@ -632,7 +636,7 @@
         q('erthCustomModal').classList.remove('open');
         await refreshCatalog();
         if (typeof window.pollRoster === 'function') window.pollRoster();
-        if (category === 'cloud') {
+        if (category === 'cloud' || category === 'local') {
           openCloudPairing(j.agent.id, j.agent.label);
         }
       } catch (e) {
