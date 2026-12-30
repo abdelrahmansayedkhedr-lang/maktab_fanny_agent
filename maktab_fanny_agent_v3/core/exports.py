@@ -262,7 +262,7 @@ def write_stl(plan, path):
     man = os.path.join(os.path.dirname(os.path.abspath(path)), "model_manifest.json")
     with open(man, "w", encoding="utf-8") as f:
         json.dump({"source": plan.get("source"), "stl": os.path.basename(path),
-                   "parts": parts, "note": "كل جزء في STL مربوط برقم واسم العنصر هنا — نفس أرقام المحاكاة وIFC وExcel."},
+                   "parts": parts, "elements": plan["elements"], "extents": plan["extents"], "note": "كل جزء في STL مربوط برقم واسم العنصر هنا — نفس أرقام المحاكاة وIFC وExcel."},
                   f, ensure_ascii=False, indent=1)
     return path
 

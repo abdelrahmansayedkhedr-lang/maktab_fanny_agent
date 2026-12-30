@@ -1,0 +1,13 @@
+<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ERTH Desktop</title>
+<style>@font-face{font-family:Cairo;src:url(/fonts/Cairo-Regular.ttf)}body{background:#101423;color:white;text-align:center;font:16px Cairo;margin:10vh auto;padding:20px;max-width:520px}button,a{background:#9af6cd;border:0;border-radius:30px;display:inline-block;color:#09281f;font:inherit;margin:6px;padding:12px 20px;text-decoration:none}code{display:block;overflow-wrap:anywhere;color:#9af6cd}</style>
+<img src="/static/dome.svg" width="134" alt="ERTH"><h1>ERTH Desktop</h1>
+<p>حزمة Windows المصدرية • فك الضغط ثم افتح desktop.bat مع Python 3.12 وEdge واتصال لتنزيل الاعتماديات. أغلق الرفيق من درج النظام.</p>
+<code dir="ltr"></code><p id="actions"></p><button id="copy">نسخ الرابط</button><button id="mail">إرسال الرابط إلى بريدي</button><p id="notice" role="status"></p>
+<script>
+fetch('/api/desktop').then(r=>r.json()).then(d=>{
+document.querySelector('code').textContent=d.error||d.size+' bytes · SHA-256 '+d.sha256
+if(d.sha256)document.querySelector('#actions').innerHTML='<a href="/ERTH-Windows.zip">تنزيل ERTH لـ Windows</a>'
+})
+document.querySelector('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);notice.textContent='تم النسخ'}catch{notice.textContent=location.href}}
+document.querySelector('#mail').onclick=async()=>{const d=await(await fetch('/api/desktop/email',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();notice.textContent=d.message||d.error}
+</script></html>

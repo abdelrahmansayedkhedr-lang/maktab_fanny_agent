@@ -1,19 +1,27 @@
-# ERTH Windows Installer (PowerShell)
 $ErrorActionPreference = "Stop"
-Write-Host "=== تثبيت منصة ERTH على ويندوز ===" -ForegroundColor Cyan
-
-if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-    Write-Error "Python غير مثبت. ثبّت Python 3.11+ وأضفه إلى PATH ثم أعد التشغيل."
+Set-Location $PSScriptRoot
+function Invoke-Checked {
+    param([string]$Exe, [string[]]$Arguments)
+    & $Exe @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "Failed $Exe" }
 }
-
-if (-not (Test-Path ".venv")) {
-    python -m venv .venv
+if (!(Test-Path .venv\Scripts\python.exe)) { Invoke-Checked py @("-3","-m","venv",".venv") }
+$python = ".venv\Scripts\python.exe"
+Invoke-Checked $python @("-m","pip","install","-r","requirements.txt","pystray","pillow")
+Invoke-Checked $python @("-c","import secrets,pathlib;p=pathlib.Path('.access_token');p.exists() or p.write_text(secrets.token_urlsafe(32),encoding='ascii')")
+Invoke-Checked $python @("main.py","--selftest")
+Get-ChildItem "$env:ProgramFiles\Autodesk\Revit 20*" -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+    if ($_.Name -match '^Revit (202[2-6])$' -and (Test-Path "$($_.FullName)\RevitAPI.dll")) {
+        $year = $_.Name.Substring(6)
+        $dest = "$env:APPDATA\Autodesk\Revit\Addins\$year"
+        $bin = "$dest\ERTH"
+        try {
+            Invoke-Checked dotnet @("build","revit_addin\MaktabFannyBridge.csproj","-c","Release","-p:RevitYear=$year","-p:RevitDir=$($_.FullName)","-o",$bin)
+            [xml]$manifest = Get-Content "revit_addin\MaktabFannyBridge.addin" -Raw
+            $manifest.RevitAddIns.AddIn.Assembly = "$bin\MaktabFannyBridge.dll"
+            $manifest.Save("$dest\MaktabFannyBridge.addin")
+            Write-Host "ERTH add-in installed for Revit $year"
+        } catch { Write-Warning "Revit $year add-in not installed. $_" }
+    }
 }
-
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\pip.exe install -r requirements.txt
-
-Write-Host "تشغيل الفحص الذاتي..." -ForegroundColor Yellow
-.\.venv\Scripts\python.exe main.py --selftest
-
-Write-Host "جاهز! شغّل run.bat لبدء ERTH (أو run.bat --lan للربط مع هاتف أندرويد)." -ForegroundColor Green
+Write-Host "Launch desktop.bat or run.bat"

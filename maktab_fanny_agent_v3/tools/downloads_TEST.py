@@ -78,7 +78,7 @@ def check():
             wait(kind)
         assert request("/api/rft/prepare", {})[0] == 200
         assert request("/api/rft/export_bbs", {})[0] == 200
-        for kind in (*EXPORTERS, "revit_pkg", "bbs", "rft_revit", "word", "excel"):
+        for kind in (*EXPORTERS, "revit_pkg", "manifest", "bbs", "rft_revit", "word", "excel"):
             path = "/download/" + kind
             assert request(path, base=network)[0] == 401
             status, raw = request(path, base=network, headers={"X-Access-Token": token})

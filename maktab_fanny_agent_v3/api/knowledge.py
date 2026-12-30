@@ -56,6 +56,13 @@ def dispatch(action, data):
                 version=version(db),
                 versions=versions,
                 runs=rows,
+                calls=[
+                    dict(r)
+                    for r in db.execute(
+                        "SELECT * FROM tool_runs WHERE project=? ORDER BY started DESC LIMIT 100",
+                        (project,),
+                    )
+                ],
                 rerank=bool(load_env().get("ERTH_RERANK_PROVIDER")),
                 cost=None,
             )

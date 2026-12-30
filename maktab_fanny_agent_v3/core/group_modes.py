@@ -59,7 +59,7 @@ def pick_agents(message, mode, roster_ids, mentioned=None):
             return [ment[0]] + ([second] if second else [])
         return active[:2] if len(active) >= 2 else active
     if mode == "sequential":
-        return list(ment or active[:6])
+        return list(ment[:50] or active[:6])
     if mode == "round_table":
         if ment:
             return list(ment)

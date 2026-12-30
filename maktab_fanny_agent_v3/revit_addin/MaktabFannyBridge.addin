@@ -4,7 +4,7 @@
     <Name>MaktabFannyBridge</Name>
     <Assembly>C:\ProgramData\Autodesk\Revit\Addins\2025\MaktabFannyBridge.dll</Assembly>
     <FullClassName>MaktabFannyBridge.App</FullClassName>
-    <ClientId>B8E14C20-7A41-4E2D-9C31-4D6A8F2E5101</ClientId>
+    <AddInId>B8E14C20-7A41-4E2D-9C31-4D6A8F2E5101</AddInId>
     <VendorId>MFAN</VendorId>
     <VendorDescription>Maktab Fanny Agent — local bridge from the technical-office simulation to Revit</VendorDescription>
   </AddIn>

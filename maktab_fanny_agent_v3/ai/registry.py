@@ -1,11 +1,24 @@
-"""Read-only tools shared by local planning and MCP stdio."""
+"""Local planning and MCP stdio. Engineering tools require an explicit drawing."""
 
 import json
+import uuid
+import time
+from monitoring.store import connect
 from rag.index import search, library
+from ai.guard import clean
 
 ARGS = {
     k: {"type": "string", "maxLength": 140}
-    for k in ("project", "discipline", "level", "kind", "date", "query")
+    for k in (
+        "project",
+        "discipline",
+        "level",
+        "kind",
+        "date",
+        "query",
+        "layer",
+        "element",
+    )
 }
 TOOLS = {
     "sources": ("مصادر المشروع", lambda d: library(d, "list")),
@@ -19,25 +32,60 @@ GRANTS = {
 }
 
 
+SCHEMAS = {
+    name: dict(
+        type="object",
+        properties=ARGS,
+        additionalProperties=False,
+        required=["project"] if name == "sources" else ["project", "query"],
+    )
+    for name in TOOLS
+}
+
+
 def discover(role):
     for name in GRANTS.get(role, ()):
         yield dict(
             name=name,
             description=TOOLS[name][0],
-            inputSchema={
-                "type": "object",
-                "properties": ARGS,
-                "additionalProperties": False,
-                "required": ["project"] if name == "sources" else ["project", "query"],
-            },
+            inputSchema=SCHEMAS[name],
         )
 
 
 def invoke(role, name, args):
+    tid = uuid.uuid4().hex
+    start = time.time()
+    result = _call(role, name, args)
+    project = args.get("project", "") if isinstance(args, dict) else ""
+    with connect() as db:
+        db.execute(
+            "INSERT INTO tool_runs VALUES(?,?,?,?,?,?)",
+            (
+                tid,
+                clean(project) if isinstance(project, str) and len(project) <= 140 else "",
+                name if isinstance(name, str) and name in TOOLS else "unknown",
+                start,
+                round((time.time() - start) * 1000),
+                result.get("error", ""),
+            ),
+        )
+    return {**result, "trace_id": tid}
+
+
+def _call(role, name, args):
     if name not in GRANTS.get(role, ()):
         return {"error": "الأداة غير مصرّح بها"}
-    if not isinstance(args, dict) or any(
-        k not in ARGS or not isinstance(v, str) or len(v) > 140 for k, v in args.items()
+    schema = SCHEMAS[name]
+    if (
+        not isinstance(args, dict)
+        or not all(k in args for k in schema["required"])
+        or any(
+            k not in schema["properties"]
+            or not isinstance(v, str)
+            or len(v) > 140
+            or v not in schema["properties"][k].get("enum", [v])
+            for k, v in args.items()
+        )
     ):
         return {"error": "راجع بنية المدخلات"}
     try:
@@ -78,9 +126,20 @@ def rpc(msg, role="reviewer"):
 if __name__ == "__main__":
     import sys
 
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--drawing")
+    drawing = parser.parse_args().drawing
+    role = "reviewer"
+    if drawing:
+        from ai.engineering import enable
+
+        enable(drawing, TOOLS, GRANTS, SCHEMAS)
+        role = "engineering"
     for line in sys.stdin:
         try:
-            response = rpc(json.loads(line))
+            response = rpc(json.loads(line), role)
         except (ValueError, TypeError, AttributeError):
             response = {
                 "jsonrpc": "2.0",

@@ -13,6 +13,7 @@ from pathlib import Path
 from ai.guard import clean
 from monitoring.store import connect
 from rag.loaders import chunks
+from core.dwg_convert import DwgConvertError
 
 FIELDS = ("discipline", "level", "date", "kind")
 KINDS = ("spec", "quantity", "price", "rebar")
@@ -115,9 +116,14 @@ def library(data, action):
                             text,
                             json.dumps(vector(ref + " " + text), ensure_ascii=False),
                             digest,
+                            meta,
                         )
-                        for ref, text in chunks(name, raw)
+                        for ref, text, meta in chunks(name, raw)
                     ]
+                except DwgConvertError as exc:
+                    raise ValueError(
+                        "تعذر تحويل DWG. ثبّت LibreDWG أو ODA أو ارفع DXF."
+                    ) from exc
                 except Exception as exc:
                     raise ValueError(
                         "تعذّرت قراءة الملف. تحقق من الصيغة والحجم والحماية."
@@ -125,6 +131,7 @@ def library(data, action):
                 if not items:
                     raise ValueError("لم يُستخرج نص. استخدم OCR للصور أو ملفًا نصيًا.")
             # Expire checkpoints that refer to previous versions of this source.
+            db.execute("BEGIN IMMEDIATE")
             old = db.execute(
                 "SELECT 1 FROM chunks WHERE project=? AND file=?", (project, name)
             ).fetchone()
@@ -142,9 +149,15 @@ def library(data, action):
                         db.execute("DELETE FROM settings WHERE name=?", (key,))
             db.execute("DELETE FROM chunks WHERE project=? AND file=?", (project, name))
             if action == "index":
-                db.executemany(
-                    "INSERT INTO chunks VALUES(NULL,?,?,?,?,?,?,?,?,?,?)", items
-                )
+                for *values, meta in items:
+                    cursor = db.execute(
+                        "INSERT INTO chunks VALUES(NULL,?,?,?,?,?,?,?,?,?,?)", values
+                    )
+                    if any(meta):
+                        db.execute(
+                            "INSERT INTO drawing_meta VALUES(?,?,?,?)",
+                            (cursor.lastrowid, *meta),
+                        )
         return [
             dict(row)
             for row in db.execute(
@@ -166,7 +179,14 @@ def search(data, expand=True):
     )
     filters = {k: field(data, k) for k in ("project", *FIELDS) if data.get(k)}
     filters["project"] = field(data, "project", True)
-    sql = "SELECT * FROM chunks WHERE " + " AND ".join(k + "=?" for k in filters)
+    for k in ("layer", "element"):
+        if data.get(k):
+            filters[k] = field(data, k)
+    columns = {"level": "coalesce(nullif(level,''),floor) COLLATE NOCASE"}
+    sql = (
+        "SELECT chunks.*,layer,element,floor FROM chunks LEFT JOIN drawing_meta ON chunk=id WHERE "
+        + " AND ".join(columns.get(k, k) + "=?" for k in filters)
+    )
     with connect() as db:
         docs = [dict(r) for r in db.execute(sql, list(filters.values()))]
     tokens = [Counter(words(d["ref"] + " " + d["text"])) for d in docs]
@@ -205,6 +225,8 @@ def search(data, expand=True):
         if not q.issubset(terms):
             continue
         d["score"] = round(d["score"] * (1.15 if d["kind"] == intent else 1), 6)
+        if d["element"] and d["element"].lower() in query.lower().split():
+            d["score"] = round(d["score"] * 1.3, 6)
         d["citation"] = f"{d['file']} · {d['ref']} · #{d['id']}"
         hits.append(d)
     return sorted(hits, key=lambda d: -d["score"])[:5]

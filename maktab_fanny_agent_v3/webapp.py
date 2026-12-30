@@ -17,6 +17,8 @@ from ai.guard import clean
 from concurrent.futures import ThreadPoolExecutor
 
 WRITES = ThreadPoolExecutor(max_workers=1)
+CHAT = ThreadPoolExecutor(max_workers=2)
+SLOTS = threading.BoundedSemaphore(16)
 
 STATIC_DIR = os.path.join(HERE, "static")
 FONTS_DIR = os.path.join(HERE, "fonts")
@@ -40,19 +42,21 @@ def _next_id():
     return STATE["seq"]
 
 
-def emit(agent, kind, text, to_agent=None, element_id=None, pass_num=None):
+def emit(agent, kind, text, to_agent=None, element_id=None, pass_num=None, tldr="", stamp=None):
     with STATE["lock"]:
         msg = {
             "id": _next_id(),
             "agent": agent,
             "to_agent": to_agent or "",
             "kind": kind,
-            "text": clean(text),
-            "ts": time.strftime("%H:%M:%S"),
+            "text": clean(text), "tldr": clean(tldr),
+            "ts": stamp or time.strftime("%H:%M:%S"),
             "element_id": element_id or "",
             "pass_num": pass_num,
         }
         STATE["messages"].append(msg)
+        if len(STATE["messages"])>2000:
+            del STATE["messages"][:500]
         if kind in ("thinking", "tool"):
             STATE["status"][agent] = "working"
         if pass_num:
@@ -240,10 +244,6 @@ def process_message(text, template):
     ids = [a["id"] for a in roster if a["kind"] in ("provider", "tool", "cli") or a.get("webhook_url")]
     all_ids = [a["id"] for a in roster]
     mentioned = []
-    for a in roster:
-        if ("@" + a["id"]) in text or ("@" + a.get("code", "").lower()) in text.lower():
-            if a["id"] not in mentioned:
-                mentioned.append(a["id"])
     for m in re.findall(r"@([\w\-]+)", text):
         low_m = m.lower()
         for a in roster:
@@ -252,7 +252,8 @@ def process_message(text, template):
 
     emit("system", "system", f"نمط التنسيق: {template} • جاري توجيه الرسالة للفريق…")
     linked = workspace.profiles()
-    chosen = [aid for aid in pick_agents(text, template, ids, mentioned) if aid not in linked]
+    chosen = [aid for aid in pick_agents(text, template, ids, mentioned) if aid not in linked][:50]
+    completed,failed=[],[]
 
     # @mentions للوكلاء الخارجيين (Muse/Instinct/hyv./Cue/Manus/Grok) عبر الجسر أو Webhook
     try:
@@ -286,6 +287,10 @@ def process_message(text, template):
     except Exception:
         pass
 
+    for agent_id in mentioned:
+        if agent_id in linked:
+            status="متصل" if linked[agent_id]["connected"] else "في انتظار الربط"
+            emit("system","system",f"أُضيفت الرسالة إلى صندوق @{agent_id} · {status}")
     if not chosen:
         if not any(m in all_ids for m in mentioned):
             emit("system", "system", "لم يُنده على أي وكيل. في وضع @mention اكتب @اسم_الوكيل (مثل @walls أو @planner أو @survey).")
@@ -315,14 +320,14 @@ def process_message(text, template):
                 if not files:
                     emit(aid, "result", "لا توجد لوحة DXF/DWG مرفوعة بعد. ارفع لوحة أو اضغط «تشغيل لوحة تجريبية».", to_agent=next_id)
                 else:
-                    run_office_tool(files[-1], emit_agent=aid)
+                    WRITES.submit(run_office_tool,files[-1],emit_agent=aid).result()
                 set_status(aid, "done")
             elif agent["kind"] == "cli":
                 if not agent.get("installed"):
-                    emit(aid, "error", f"{label}: غير مثبت على هذا الجهاز (claude/codex غير موجود في PATH).", to_agent=next_id)
+                    emit(aid, "error", f"{label}: غير مثبت على هذا الجهاز ({agent.get('cmd')} غير موجود في PATH).", to_agent=next_id)
                     set_status(aid, "error")
                 else:
-                    emit(aid, "thinking", f"استدعاء {label} محليًا…", to_agent=next_id)
+                    emit(aid, "thinking", f"استدعاء {label} عبر {agent.get('cmd')} بمهلة 300 ثانية…", to_agent=next_id)
                     from core.local_agents import run_cli_agent
                     out = run_cli_agent(aid, text + ("\n\nسياق الفريق:\n" + transcript if transcript else ""))
                     emit(aid, "result", out[:4000], to_agent=next_id)
@@ -337,6 +342,9 @@ def process_message(text, template):
         except Exception as e:
             emit(aid, "error", f"خطأ: {e}", to_agent=next_id)
             set_status(aid, "error")
+        with STATE["lock"]:
+            (completed if STATE["status"].get(aid)=="done" else failed).append(aid)
+    emit("system","system",f"ملخص الفريق · مكتمل {len(completed)} · لم يكتمل {len(failed)} " + " ".join("@"+a for a in failed))
 
 
 def _recent_cad_files():
@@ -450,11 +458,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             auth = self.headers.get("Authorization", "")
-            if not auth and query.get("key") and path == "/api/v1/inbox":
-                auth = "Bearer " + query.pop("key")[0]
             status, result = workspace.request(self.command, path[8:], auth, query, body)
             if status == 200 and result.get("duplicate") is False:
-                emit(result["agent"], "result", body["text"], to_agent="user")
+                emit(result["agent"], "result", body["text"], to_agent="user", tldr=body.get("tldr",""))
             self._json(result, status)
         except (ValueError, TypeError):
             self._json({"error": "بيانات غير صالحة. لا ترسل المفاتيح في الرسائل."}, 400)
@@ -492,7 +498,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/knowledge/") and length > 16500000:
             self._json({"error":"قسّم الملف إلى أجزاء أصغر"},413)
             return None
-        if length > 1048576 and (path.startswith("/api/v1/") or getattr(self.server, "agents_only", False)):
+        if length > 1048576 and (path=="/api/people" or path.startswith("/api/v1/") or getattr(self.server, "agents_only", False)):
             self._json({"error": "الطلب أكبر من الحد المسموح"}, 413)
             return None
         return self.rfile.read(length)
@@ -527,6 +533,9 @@ class Handler(BaseHTTPRequestHandler):
         ok_auth, set_cookie = self._check_lan_auth(path)
         if not ok_auth:
             return
+        if path in ("/download","/api/desktop","/ERTH-Windows.zip"):
+            from core.desktop import serve
+            return serve(self,path)
         # --- جسر الربط (ERTH Bridge): صندوق الوارد وحالة كود الربط للوكيل الخارجي ---
         m = re.match(r"^/bridge/([^/]+)/inbox$", path)
         if m:
@@ -572,7 +581,7 @@ class Handler(BaseHTTPRequestHandler):
             if res.get("ok"):
                 self.send_response(302)
                 self.send_header("Set-Cookie", f"erth_session={res['token']}; HttpOnly; SameSite=Lax; Path=/; Max-Age={60*60*24*30}")
-                self.send_header("Location", "/?welcome=1")
+                self.send_header("Location", "/?screen=home")
                 self.end_headers()
             else:
                 self._send(400, f"<!DOCTYPE html><html lang='ar' dir='rtl'><body style='font-family:sans-serif;background:#0F172A;color:#fff;padding:40px;text-align:center'><h2>تعذّر الدخول</h2><p>{res.get('error','')}</p><a href='/' style='color:#34D399'>العودة إلى ERTH</a></body></html>", "text/html; charset=utf-8")
@@ -609,7 +618,7 @@ class Handler(BaseHTTPRequestHandler):
             if res.get("ok"):
                 self.send_response(302)
                 self.send_header("Set-Cookie", f"erth_session={res['token']}; HttpOnly; SameSite=Lax; Path=/; Max-Age={60*60*24*30}")
-                self.send_header("Location", "/?welcome=1")
+                self.send_header("Location", "/?screen=home")
                 self.end_headers()
             else:
                 self._send(400, f"<!DOCTYPE html><html lang='ar' dir='rtl'><body style='font-family:sans-serif;background:#0F172A;color:#fff;padding:40px;text-align:center'><h2>تعذّر الدخول عبر Google</h2><p>{res.get('error','')}</p><a href='/' style='color:#34D399'>العودة إلى ERTH</a></body></html>", "text/html; charset=utf-8")
@@ -698,21 +707,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/sim/events":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            source = (qs.get("source") or ["showcase"])[0]
+            source = (qs.get("source") or ["dxf"])[0]
             try:
-                from core.sim_replay import build_showcase_simulation, convert_dxf_preview_to_sim
-                if source == "dxf":
-                    files = _recent_cad_files()
-                    if files:
-                        src = files[-1]
-                        if src.lower().endswith(".dwg"):
-                            from core.dwg_convert import convert_dwg_to_dxf
-                            src = convert_dwg_to_dxf(src)
-                        from core.preview import extract_preview
-                        data = convert_dxf_preview_to_sim(extract_preview(src))
-                        self._json(data)
-                        return
-                self._json(build_showcase_simulation())
+                from core.sim_replay import build_showcase_simulation, manifest_scene
+                if source=="showcase":
+                    return self._json(build_showcase_simulation())
+                if not _recent_cad_files():
+                    return self._json(dict(ok=False,error="ارفع لوحة DXF أو DWG لبدء المعاينة"))
+                self._json(manifest_scene(self._current_plan()))
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, 500)
             return
@@ -842,13 +844,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         if getattr(self.server, "agents_only", False):
             return self._send(404, b"")
-        if path == "/" and LAN_TOKEN:
+        if path == "/" and (LAN_TOKEN or _is_localhost(self.client_address[0])):
             import secrets
             supplied = urllib.parse.parse_qs(raw.decode("utf8","replace")).get("token", [""])[0]
+            if not LAN_TOKEN:
+                return self._send(303,b"",extra_headers={"Location":"/"})
             if secrets.compare_digest(supplied.encode(), LAN_TOKEN.encode()):
                 return self._send(303,b"",extra_headers={"Location":"/","Cache-Control":"no-store","Set-Cookie":f"mf_token={LAN_TOKEN}; HttpOnly; SameSite=Lax; Path=/"})
         if not self._check_lan_auth(path)[0]:
             return
+        if path in ("/api/people","/api/desktop/email"):
+            from api.community import handle
+            host = _get_lan_ip() if LAN_TOKEN else "127.0.0.1"
+            return handle(self,path,raw,f"http://{host}:{self.server.server_port}/download")
         if path.startswith("/api/knowledge/"):
             from api.knowledge import dispatch
             try:
@@ -911,8 +919,12 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/chat":
+            if self.headers.get("Sec-Fetch-Site")=="cross-site" or self.headers.get_content_type()!="application/json":
+                return self._json({"error":"طلب غير مسموح"},403)
             try:
                 body = json.loads(raw.decode("utf-8"))
+                if not isinstance(body,dict) or not isinstance(body.get("text"),str):
+                    raise ValueError
             except Exception:
                 body = {}
             text = (body.get("text") or "").strip()
@@ -932,9 +944,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok":True,**chat_lookup(text[5:],emit)})
                 except ValueError as exc:
                     return self._json({"error":str(exc)},400)
-            workspace.owner_message(text)
-            emit("user", "user", text, to_agent="planner")
-            threading.Thread(target=process_message, args=(text, template), daemon=True).start()
+            if not SLOTS.acquire(blocking=False):
+                return self._json({"error":"طابور المهام ممتلئ، جرّب بعد قليل"},429)
+            try:
+                workspace.owner_message(text)
+                emit("user", "user", text, to_agent="planner")
+                CHAT.submit(process_message,text,template).add_done_callback(lambda _:SLOTS.release())
+            except Exception:
+                SLOTS.release()
+                return self._json({"error":"تعذر جدولة المهمة"},503)
             self._json({"ok": True})
             return
 
@@ -1324,6 +1342,8 @@ class Handler(BaseHTTPRequestHandler):
              f"{title}: نجح {ok} من {len(results)} عنصر{tag}\n"
              + (f"أخطاء ({len(errs)}): " + "؛ ".join(f"{r.get('id')}: {r.get('note','')}"[:120] for r in errs[:5]) + "\n" if errs else "")
              + (f"تخطي ({len(skips)}): " + "؛ ".join(str(r.get('id')) for r in skips[:8]) if skips else ""))
+        for r in results:
+            emit(agent,"result",f"{r.get('id')} · {r.get('status')} · {r.get('note','')}",element_id=r.get('id'))
         return ok, errs
 
     def _dispatch_bg(self, path):
@@ -1382,9 +1402,11 @@ class Handler(BaseHTTPRequestHandler):
                          f"المسار البديل الحقيقي تم: كتبت DXF كامل في output/model_autocad.dxf — افتحه وحرّره في أي كاد، أو افتح AutoCAD ودوّس «ابعت لـ AutoCAD» تاني.")
                     set_status(agent, "done")
                     return
-                out = draw_plan_in_autocad(plan)
+                os.makedirs(OUT_DIR,exist_ok=True)
+                out = draw_plan_in_autocad(plan,os.path.join(OUT_DIR,f"ERTH-{time.time_ns()}.dwg"))
                 ok, errs = self._report_results(agent, "نتيجة رسم AutoCAD", out.get("results", []), mock=False)
                 if out.get("saved_dwg"):
+                    STATE["last_outputs"]={**(STATE["last_outputs"] or {}),"dwg":out["saved_dwg"]}
                     emit(agent, "result", f"تم حفظ DWG: {out['saved_dwg']}")
                 set_status(agent, "done" if ok else "error")
         except Exception as e:
@@ -1423,12 +1445,20 @@ class Handler(BaseHTTPRequestHandler):
             p = fn(plan, os.path.join(OUT_DIR, fname))
             if _recent_cad_files()[-1] == drawing:
                 STATE["last_outputs"] = {**(STATE["last_outputs"] or {}),kind:p}
+                if kind=="stl":
+                    STATE["last_outputs"]["manifest"]=os.path.join(OUT_DIR,"model_manifest.json")
             names = {"section": "السيكشن", "model": "موديل DXF", "stl": "STL ثلاثي الأبعاد", "ifc": "IFC"}
             emit("survey", "result", f"تم تصدير {names.get(kind, kind)}: output/{fname} ({os.path.getsize(p)//1024} KB) — نفس العناصر اللي اترسمت في المحاكاة بالظبط.")
             set_status("survey", "done")
         except Exception as e:
             emit("survey", "result", f"خطأ في التصدير: {e}")
             set_status("survey", "error")
+
+
+def restore_bridge_history():
+    for row in workspace.recent():
+        owner=row["agent"]=="user"
+        emit(row["agent"],"user" if owner else "result",row["text"],to_agent="planner" if owner else "user",tldr=row["tldr"] or "",stamp=row["stamp"] or "—")
 
 
 def main():
@@ -1445,6 +1475,7 @@ def main():
 
     os.makedirs(OUT_DIR, exist_ok=True)
     os.makedirs(UPLOAD_DIR, exist_ok=True)
+    restore_bridge_history()
     emit("system", "system", "مساحة عمل المكتب الفني جاهزة. ارفع لوحة DXF/DWG أو جرّب اللوحة التجريبية، ثم اكتب طلبك في الشات (جرّب: @survey احصر اللوحة).")
 
     host = "0.0.0.0" if args.lan else args.host

@@ -1,84 +1,145 @@
-// ASDBridge — جسر ASD (Autodesk Structural Detailing) عبر HTTP localhost:8767
-// ASD منتج قديم وواجهة .NET فيه محدودة وتعتمد على نسخة ASD المثبتة (2016-2018 غالبًا).
-// هذا المصدر هيكل حقيقي قابل للتجميع مقابل مكتبات ASD على جهاز المستخدم:
-// يفتح/ينشئ مشروع ASD ويرسم العناصر الإنشائية (أعمدة/حوائط/بلاطات/سلالم) كخطوط/كتل
-// داخل ASD حسب API النسخة المثبتة. لو نسختك بلا واجهة قابلة للاستدعاء، البديل الرسمي
-// هو استيراد DXF الإنشائي (زر «تصدير» في الواجهة) داخل ASD يدويًا — لا ادعاء نجاح وهمي.
-// البروتوكول: GET /status {registered,busy} | POST /build {plan}
+// NETLOAD in an AutoCAD-based ASD host. Imports structural DXF objects only.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.Runtime;
+using Cad = Autodesk.AutoCAD.ApplicationServices.Core.Application;
+using Document = Autodesk.AutoCAD.ApplicationServices.Document;
 
 namespace ASDBridge
 {
-    public class BridgeServer
+    public class BridgeServer : IExtensionApplication
     {
-        private readonly int _port = 8767;
-        private HttpListener _listener;
-        private volatile bool _busy;
-        public bool Registered { get; private set; }
-
-        public void Start()
-        {
-            // TODO على جهاز المستخدم: اربط هنا بـ ASD API الحقيقي لنسختك (ASD .NET API إن وُجدت)
-            Registered = false; // يتحول true بعد فتح مشروع ASD بنجاح عبر الـ API
-            _listener = new HttpListener();
-            _listener.Prefixes.Add("http://127.0.0.1:" + _port + "/");
-            _listener.Start();
-            new Thread(Loop) { IsBackground = true }.Start();
+        static readonly object Gate = new object();
+        static HttpListener listener;
+        static Document target;
+        static Job pending;
+        class Job {
+            public byte[] Dxf;
+            public string[] Ids;
+            public ManualResetEvent Done = new ManualResetEvent(false);
+            public object Result;
+            public bool Running;
+        }
+        public void Initialize() {
+            listener = new HttpListener();
+            listener.Prefixes.Add("http://127.0.0.1:8767/");
+            listener.Start();
+            Cad.Idle += Process;
+            new Thread(Loop) {IsBackground=true}.Start();
+        }
+        public void Terminate() {
+            Cad.Idle -= Process;
+            listener.Close();
         }
 
-        private void Loop()
-        {
-            while (_listener != null && _listener.IsListening)
-            {
+        [CommandMethod("ERTHASD")]
+        public static void Register() {
+            lock(Gate) {
+                if(pending!=null) return;
+                target=Cad.DocumentManager.MdiActiveDocument;
+                target.Editor.WriteMessage("\nERTH structural DXF import enabled for this document.");
+            }
+        }
+
+        static void Loop() {
+            while(listener.IsListening) {
                 HttpListenerContext ctx;
-                try { ctx = _listener.GetContext(); } catch { break; }
-                new Thread(() => Handle(ctx)) { IsBackground = true }.Start();
+                try {ctx=listener.GetContext();} catch {return;}
+                ThreadPool.QueueUserWorkItem(_=>{
+                    try {Handle(ctx);} catch {ctx.Response.StatusCode=400;ctx.Response.Close();}
+                });
             }
         }
+        static void Handle(HttpListenerContext ctx) {
+            var ser=new JavaScriptSerializer {MaxJsonLength=64000000};
+            var req=ctx.Request;
+            object result;
+            if(req.Url.AbsolutePath=="/status") {
+                lock(Gate) result=new {ok=true,registered=target!=null,busy=pending!=null,mode="structural-dxf"};
+            } else if(req.HttpMethod=="POST" && req.Url.AbsolutePath=="/build" &&
+                      req.Headers["X-ERTH-Approval"]=="write" && req.Headers["Origin"]==null &&
+                      req.ContentLength64>0 && req.ContentLength64<=ser.MaxJsonLength) {
+                Dictionary<string,object> data;
+                using(var reader=new StreamReader(req.InputStream,Encoding.UTF8))
+                    data=ser.Deserialize<Dictionary<string,object>>(reader.ReadToEnd());
+                var plan=(Dictionary<string,object>)data["plan"];
+                var ids=new List<string>();
+                foreach(Dictionary<string,object> el in (IEnumerable)plan["elements"]) {
+                    if(!new HashSet<string>{"wall","floor","slab","column","stair","rebar"}.Contains((string)el["type"]))
+                        throw new InvalidDataException();
+                    ids.Add((string)el["id"]);
+                }
+                var job=new Job{Dxf=Convert.FromBase64String((string)data["dxf"]),Ids=ids.ToArray()};
+                lock(Gate) {
+                    if(target==null || pending!=null) {ctx.Response.StatusCode=409;ctx.Response.Close();return;}
+                    pending=job;
+                }
+                if(!job.Done.WaitOne(TimeSpan.FromMinutes(8))) {
+                    lock(Gate) if(pending==job && !job.Running)pending=null;
+                    result=new {ok=false,error="Timeout. Check drawing before retrying."};
+                } else result=job.Result;
+            } else {ctx.Response.StatusCode=403;ctx.Response.Close();return;}
+            byte[] body=Encoding.UTF8.GetBytes(ser.Serialize(result));
+            ctx.Response.ContentType="application/json";
+            ctx.Response.ContentLength64=body.Length;
+            ctx.Response.OutputStream.Write(body,0,body.Length);
+            ctx.Response.Close();
+        }
 
-        private void Handle(HttpListenerContext ctx)
-        {
-            var ser = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 };
-            string json = "{}";
-            try { using (var r = new StreamReader(ctx.Request.InputStream, Encoding.UTF8)) json = r.ReadToEnd(); } catch { }
-            object outObj;
-            if (ctx.Request.Url.AbsolutePath == "/status")
-            {
-                outObj = new Dictionary<string, object> {
-                    { "ok", true }, { "registered", Registered }, { "busy", _busy },
-                    { "version", "ASD bridge (bind to your ASD API)" } };
+        static void Process(object sender,EventArgs args) {
+            Job job;
+            lock(Gate) {
+                job=pending;
+                if(job==null || job.Running)return;
+                job.Running=true;
             }
-            else if (ctx.Request.Url.AbsolutePath == "/build")
-            {
-                if (!Registered)
-                {
-                    outObj = new Dictionary<string, object> { { "ok", false }, { "error", "ASD bridge not registered — bind ASDBridge to your ASD API (see README_ASD_AR.md)" } };
+            var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".dxf");
+            try {
+                if(target!=Cad.DocumentManager.MdiActiveDocument || !target.Editor.IsQuiescent)
+                    throw new InvalidOperationException("Select the registered idle drawing.");
+                File.WriteAllBytes(path,job.Dxf);
+                var seen=new HashSet<string>();
+                using(target.LockDocument())
+                using(var source=new Database(false,true)) {
+                    source.DxfIn(path,path+".log");
+                    var ids=new ObjectIdCollection();
+                    using(var tr=source.TransactionManager.StartTransaction()) {
+                        var model=(BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(source),OpenMode.ForRead);
+                        foreach(ObjectId id in model) {
+                            ids.Add(id);
+                            var block=tr.GetObject(id,OpenMode.ForRead) as BlockReference;
+                            if(block==null)continue;
+                            foreach(ObjectId a in block.AttributeCollection) {
+                                var att=(AttributeReference)tr.GetObject(a,OpenMode.ForRead);
+                                if(att.Tag=="ID")seen.Add(att.TextString);
+                            }
+                        }
+                        tr.Commit();
+                    }
+                    if(seen.Count==0 || !seen.SetEquals(job.Ids))throw new InvalidDataException("DXF ID mismatch");
+                    var map=new IdMapping();
+                    source.WblockCloneObjects(ids,SymbolUtilityServices.GetBlockModelSpaceId(target.Database),
+                        map,DuplicateRecordCloning.MangleName,false);
+                    foreach(ObjectId id in ids)
+                        if(!map[id].IsCloned)throw new InvalidOperationException("Partial import. Review drawing before retrying.");
                 }
-                else
-                {
-                    _busy = true;
-                    // TODO: نفّذ إنشاء العناصر الإنشائية هنا عبر ASD API لنسختك،
-                    // وأرجع results بنفس صيغة Revit: [{id,status,note}]
-                    var body = ser.Deserialize<Dictionary<string, object>>(json);
-                    outObj = new Dictionary<string, object> { { "ok", true }, { "results", new List<object>() } };
-                    _busy = false;
-                }
+                var results=new List<object>();
+                foreach(var id in job.Ids)results.Add(new {id,status="ok",note="DXF block imported into ASD host"});
+                job.Result=new {ok=true,results};
+            } catch(System.Exception e) {
+                job.Result=new {ok=false,error=e.Message};
+            } finally {
+                try {File.Delete(path); File.Delete(path+".log");} catch {}
+                lock(Gate) pending=null;
+                job.Done.Set();
             }
-            else
-            {
-                outObj = new Dictionary<string, object> { { "ok", false }, { "error", "not found" } };
-            }
-            var bytes = Encoding.UTF8.GetBytes(ser.Serialize(outObj));
-            ctx.Response.ContentType = "application/json";
-            ctx.Response.ContentLength64 = bytes.Length;
-            ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
-            ctx.Response.OutputStream.Close();
         }
     }
 }

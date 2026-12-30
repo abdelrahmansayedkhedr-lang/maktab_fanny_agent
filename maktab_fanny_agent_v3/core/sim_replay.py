@@ -427,3 +427,20 @@ def convert_dxf_preview_to_sim(preview_data):
             "errors": 0,
         },
     }
+
+
+def manifest_scene(plan):
+    """Draw the exact export records, including their IDs and reinforcement."""
+    elements=[]
+    for e in plan["elements"]:
+        g = e["geometry"]
+        if "x1" in g:
+            pts=[[g["x1"],g["y1"]],[g["x2"],g["y2"]]]
+        elif "x" in e["geometry"]:
+            pts=[[g["x"],g["y"]]]
+        else:
+            raise ValueError("عنصر دون إحداثيات "+e["id"])
+        elements.append(dict(e,kind=e["type"],pts=pts,label=e["name"],z0=0,
+                             z1=e.get("height") or .1,thick=.025 if e["type"]=="rebar" else .16))
+    return dict(ok=True,source="manifest",title=plan["source"],floor="ERTH · "+str(len(elements)),
+                extents=plan["extents"],elements=elements,chat_events=[],facade_passes=[],pills=[])

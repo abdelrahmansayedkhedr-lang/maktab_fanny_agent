@@ -159,8 +159,13 @@ def request_email_login(email, base_url):
     code_hash = _sha256(f"{email}:{code}")
     magic_hash = _sha256(magic_token)
 
+    smtp = _smtp_config()
     with LOCK:
+        previous = PENDING_EMAIL.get(email)
+        if previous:
+            MAGIC_INDEX.pop(previous["magic_hash"],None)
         PENDING_EMAIL[email] = {
+            "local": not (smtp["host"] and smtp["from"]),
             "code_hash": code_hash,
             "magic_hash": magic_hash,
             "expires": time.time() + CODE_TTL,
@@ -168,7 +173,6 @@ def request_email_login(email, base_url):
         }
         MAGIC_INDEX[magic_hash] = email
 
-    smtp = _smtp_config()
     if smtp["host"] and smtp["from"]:
         try:
             msg = EmailMessage()
@@ -196,7 +200,7 @@ def request_email_login(email, base_url):
             return {
                 "ok": False,
                 "smtp_sent": False,
-                "error": f"فشل إرسال البريد عبر SMTP ({e}). تحقق من إعدادات SMTP في ملف .env.",
+                "error": "فشل إرسال البريد عبر SMTP. تحقق من إعدادات SMTP في ملف .env.",
             }
 
     # وضع محلي صادق: لا يوجد SMTP مضبوط في .env — لا ندّعي إرسال بريد عبر الإنترنت
@@ -237,7 +241,7 @@ def verify_email_code(email, code):
             return {"ok": False, "error": "رمز التحقق غير صحيح."}
         PENDING_EMAIL.pop(email, None)
         MAGIC_INDEX.pop(rec["magic_hash"], None)
-    token, user = create_session(email, provider="email")
+    token, user = create_session(email, provider="local" if rec.get("local") else "email")
     return {"ok": True, "token": token, "user": user}
 
 
@@ -249,10 +253,11 @@ def verify_magic_token(magic_token):
         email = MAGIC_INDEX.pop(mh, None)
         if not email:
             return {"ok": False, "error": "الرابط السحري غير صالح أو استُخدم من قبل."}
-        rec = PENDING_EMAIL.pop(email, None)
-        if not rec or time.time() > rec["expires"]:
+        rec = PENDING_EMAIL.get(email)
+        if not rec or rec["magic_hash"] != mh or time.time() > rec["expires"]:
             return {"ok": False, "error": "انتهت صلاحية الرابط السحري."}
-    token, user = create_session(email, provider="email")
+        PENDING_EMAIL.pop(email,None)
+    token, user = create_session(email, provider="local" if rec.get("local") else "email")
     return {"ok": True, "token": token, "user": user}
 
 
@@ -355,3 +360,21 @@ def google_exchange_code(code, state, base_url):
         picture=info.get("picture") or "",
     )
     return {"ok": True, "token": token, "user": user}
+
+
+def mail_desktop(user, url):
+    smtp = _smtp_config()
+    if not smtp["host"] or not smtp["from"]:
+        raise ValueError("لم يُرسل بريد. اضبط SMTP_HOST وSMTP_PORT وSMTP_USER وSMTP_PASS وSMTP_FROM في .env")
+    if not user:
+        raise ValueError("سجل دخولك بالبريد أولًا")
+    msg = EmailMessage()
+    msg["Subject"] = "ERTH Desktop"
+    msg["From"],msg["To"] = smtp["from"],user["email"]
+    msg.set_content("افتح الرابط من كمبيوتر على الشبكة نفسها\n"+url)
+    with smtplib.SMTP(smtp["host"],smtp["port"],timeout=15) as server:
+        server.starttls()
+        if smtp["user"]:
+            server.login(smtp["user"],smtp["pass"])
+        server.send_message(msg)
+    return {"message":"تم إرسال الرابط إلى بريدك"}

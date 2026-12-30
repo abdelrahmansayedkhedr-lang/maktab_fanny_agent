@@ -24,7 +24,14 @@ def database():
             db.execute("CREATE TABLE IF NOT EXISTS members (agent TEXT PRIMARY KEY, label TEXT, digest TEXT UNIQUE, seen REAL DEFAULT 0, cursor INTEGER DEFAULT 0, intro TEXT DEFAULT '', every INTEGER)")
             db.execute("CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, agent TEXT, label TEXT, text TEXT, tldr TEXT, opKey TEXT, UNIQUE(agent, opKey))")
             db.execute("BEGIN IMMEDIATE")
+            if "stamp" not in {r[1] for r in db.execute("PRAGMA table_info(messages)")}:
+                db.execute("ALTER TABLE messages ADD COLUMN stamp TEXT")
             yield db
+
+
+def recent():
+    with database() as db:
+        return [dict(r) for r in db.execute("SELECT agent,text,tldr,stamp FROM messages ORDER BY id DESC LIMIT 400")][::-1]
 
 
 def profiles():
@@ -36,7 +43,7 @@ def profiles():
 
 def owner_message(text):
     with database() as db:
-        db.execute("INSERT INTO messages(agent,label,text) VALUES('user','المالك',?)", (text,))
+        db.execute("INSERT INTO messages(agent,label,text,stamp) VALUES('user','المالك',?,time('now','localtime'))", (text,))
 
 
 def manage(action, agent, base):
@@ -45,7 +52,7 @@ def manage(action, agent, base):
         url = urlsplit(base)
         if not url.hostname or url.scheme not in ("http", "https") or url.username is not None or url.query or url.fragment or re.search(r'[\s\\<>]', base):
             raise ValueError
-        msg = TEMPLATE.replace("<ERTH_BRIDGE_URL>", base).replace("<اسم الوكيل>", label).replace("<agent>", aid)
+        msg = TEMPLATE.replace("<ERTH_BRIDGE_URL>", base).replace("<اسم الوكيل>", label).replace("<agent>", aid).replace("<AGENT_ID>", aid)
         return dict(ok=True, message=msg, base=base, label=label, local=agent.get("category") == "local",
                     installed=agent.get("installed"), cmd=agent.get("cmd"), color=agent.get("color"),
                     **profiles().get(aid, {}))
@@ -89,6 +96,12 @@ def request(method, path, auth, query, body):
         for name in ("agent", "agent_id"):
             if any(v != aid for v in query.get(name, [])) or body.get(name, aid) != aid:
                 return 401, DENIED
+        db.execute("CREATE TABLE IF NOT EXISTS visits(agent TEXT,ts REAL)")
+        now=time.time()
+        db.execute("DELETE FROM visits WHERE ts<?",(now-60,))
+        if db.execute("SELECT count(*) FROM visits WHERE agent=?",(aid,)).fetchone()[0]>=120:
+            return 429,{"error":"تجاوز حد الجسر، انتظر دقيقة"}
+        db.execute("INSERT INTO visits VALUES(?,?)",(aid,now))
         if (method, path) == ("GET", "inbox"):
             first = not member["seen"]
             db.execute("UPDATE members SET seen=? WHERE agent=?", (time.time(), aid))
@@ -112,7 +125,7 @@ def request(method, path, auth, query, body):
                 text, op, summary = (body.get(k, "") for k in ("text", "opKey", "tldr"))
                 if not all(isinstance(x, str) for x in (text, op, summary)) or not text.strip() or not op.strip() or len(op) > 256:
                     raise ValueError
-                row = db.execute("INSERT OR IGNORE INTO messages(agent,label,text,tldr,opKey) VALUES(?,?,?,?,?)",
+                row = db.execute("INSERT OR IGNORE INTO messages(agent,label,text,tldr,opKey,stamp) VALUES(?,?,?,?,?,time('now','localtime'))",
                                  (aid, member["label"], text, summary, op))
                 return 200, dict(ok=True, duplicate=not row.rowcount, agent=aid)
         if method == "PATCH" and path == "me":
@@ -126,5 +139,5 @@ def request(method, path, auth, query, body):
             if type(every) is not int or every < 1 or every > 525600:
                 raise ValueError
             db.execute("UPDATE members SET every=? WHERE agent=?", (every, aid))
-            return 200, dict(ok=True, every=every)
+            return 200, dict(ok=True, every=every, connected=True, next_checkin=now+60*every)
         return 404, {"error": "مسار أو مجموعة غير موجودة"}

@@ -44,12 +44,12 @@
 
   const I18N = {
     ar: {
-      langBtn: 'EN',
+      langBtn: 'العربية',
       authSub: 'وكلاء ذكاء اصطناعي شخصيون مختلفون، في محادثة جماعية واحدة',
       btnEmail: 'المتابعة بالبريد الإلكتروني',
-      btnGoogle: 'المتابعة باستخدام Google',
-      emailLabel: 'أدخل بريدك الإلكتروني لإرسال كود التحقق (6 أرقام) أو رابط سحري:',
-      emailSend: 'إرسال كود التحقق',
+      btnGoogle: 'المتابعة بـ Google',
+      emailLabel: 'أدخل بريدك الإلكتروني لالدخول بالبريد (6 أرقام) أو رابط سحري:',
+      emailSend: 'الدخول بالبريد',
       codePlaceholder: 'أدخل الكود المكون من 6 أرقام',
       verifyBtn: 'تأكيد والدخول',
       legalPrefix: 'بالمتابعة فإنك توافق على',
@@ -86,7 +86,7 @@
       enterApp: 'فتح مساحة العمل',
     },
     en: {
-      langBtn: 'عربي',
+      langBtn: 'English',
       authSub: 'Different personal AI agents, in one group chat',
       btnEmail: 'Continue with Email',
       btnGoogle: 'Continue with Google',
@@ -147,7 +147,7 @@
 <div class="erth-overlay" id="erthAuthScreen" role="dialog" aria-modal="true">
   <div class="erth-top">
     <div class="erth-brand-chip">
-      <img src="/static/erth_logo_pro.jpg" alt="ERTH" class="erth-brand-mini">
+      <img src="/static/dome.svg" alt="ERTH" class="erth-brand-mini">
       <span>ERTH</span>
       <span class="erth-ver-pill">v8</span>
     </div>
@@ -158,7 +158,7 @@
   <div class="erth-auth-center">
     <div class="erth-auth-card">
       <div class="erth-logo-frame">
-        <img src="/static/erth_logo_pro.jpg" alt="ERTH Brand Logo" class="erth-logo-img">
+        <img src="/static/dome.svg" alt="ERTH Brand Logo" class="erth-logo-img">
       </div>
       <h1 class="erth-wordmark">ERTH</h1>
       <p class="erth-auth-sub" id="erthAuthSub"></p>
@@ -171,7 +171,7 @@
         <button class="erth-btn-primary" id="erthEmailToggleBtn" type="button">
           ${MAIL_ICON_SVG} <span id="erthEmailBtnTxt"></span>
         </button>
-        <div class="erth-email-box" id="erthEmailBox">
+        <div class="erth-email-box open" id="erthEmailBox">
           <label style="font-size:12px;color:#CBD5E1" id="erthEmailLabel"></label>
           <input class="erth-input" type="email" id="erthEmailInput" placeholder="name@example.com" autocomplete="email">
           <button class="erth-btn-sm accent" id="erthEmailSendBtn" type="button"></button>
@@ -210,7 +210,7 @@
   </div>
   <div class="erth-first-wrap">
     <div class="erth-bubble-head">
-      <div class="erth-mascot-bubble"><img src="/static/erth_logo_pro.jpg" alt="ERTH" style="width:100%;height:100%;object-fit:cover;border-radius:20px"></div>
+      <div class="erth-mascot-bubble"><img src="/static/dome.svg" alt="ERTH" style="width:100%;height:100%;object-fit:cover;border-radius:20px"></div>
       <h2 class="erth-first-title" id="erthFirstTitle"></h2>
       <p class="erth-first-sub" id="erthFirstSub"></p>
     </div>
@@ -251,12 +251,22 @@
 
 <section id="linkScreen" class="erth-overlay" dir="rtl" aria-labelledby="linkTitle">
   <main>
+    <button id="pairBack" aria-label="رجوع">→</button>
+    <section id="desktopLink">
+     <button id="desktopLater">لاحقًا</button>
+     <div class="laptop"><img src="/static/dome.svg" width="65" alt=""><b>ERTH Desktop</b><a href="/download" target="_blank">Download</a></div>
+     <h2 id="deskTitle"></h2><p>يمكنك فتح هذا الرابط في متصفح كمبيوترك لتنزيل تطبيق سطح المكتب.</p>
+     <div class="address"><a id="deskURL" dir="ltr" target="_blank"></a><button id="copyURL">نسخ الرابط</button></div>
+     <button id="deskMail">✉ إرسال الرابط إلى بريدي</button>
+     <button id="deskChange"></button><p id="deskStatus"></p>
+     <button id="directLocal">فتح رفيق الجسر المحلي وتفاصيل CLI</button>
+    </section>
     <div id="linkIcon"></div>
     <h2 id="linkTitle"></h2>
     <article>
       <div class="linkStep"><span id="sentMark">1</span><b id="sendTitle"></b></div>
-      <textarea readonly id="linkMessage" aria-label="رسالة الإعداد"></textarea>
-      <div class="linkActions"><button id="copyMessage">نسخ الرسالة مرة أخرى</button><button id="shareMessage">مشاركة</button></div>
+      <details id="previewText"><summary>عرض الرسالة</summary><textarea readonly id="linkMessage" aria-label="رسالة الإعداد"></textarea></details>
+      <div class="linkActions"><button id="copyMessage">نسخ الرسالة مرة أخرى</button><button id="shareMessage">مشاركة</button><button id="pairHelp">؟</button></div>
       <aside id="linkHint"></aside>
       <a id="companion" target="_blank" rel="noopener" hidden>فتح رفيق سطح المكتب</a>
       <details id="cliInfo" hidden><summary>تفاصيل CLI والتثبيت</summary><div id="cliSteps"></div></details>
@@ -456,7 +466,7 @@
     try { data = await call('prepare'); }
     catch (e) { if(current()) alert(e.message); return; }
     if (!current()) return;
-    const label = data.label;
+    const label = data.label.replace(" (CLI)","");
     const mark = (id, done, number) => {
       q(id).classList.toggle('done', done);
       q(id).textContent = done ? '✓' : number;
@@ -472,16 +482,56 @@
     };
     q('linkIcon').textContent = tileInitials(label);
     q('linkIcon').style.backgroundColor = data.color;
-    q('linkTitle').textContent = 'ربط ' + label + ' في خطوتين';
-    q('sendTitle').textContent = 'إرسال هذه الرسالة إلى ' + label;
-    q('linkMessage').value = data.message;
-    q('linkMessage').scrollTop = 0;
-    q('keyTitle').textContent = 'فتح الرابط الذي يرسله ' + label + ' ولصق المفتاح في خانة Password (كلمة المرور)';
-    q('changeAgent').textContent = 'لست ' + label + '؟ تغيير';
+    const two=['muse','instinct'].includes(agentId);
+    const manus=['manus','manus_cue'].includes(agentId);
+    const general=!two&&!manus&&!data.local;
+    const screen=q('linkScreen');
+    screen.classList.toggle('desktopPair',data.local && CATALOG.local.some(a=>a.id===agentId));
+    screen.classList.toggle('generic',general);
+    screen.classList.toggle('single',!two);
+    q('previewText').open=false;
+    q('linkTitle').textContent=two?'ربط '+label+' في خطوتين':general?'انسخ هذا وأرسله إلى وكيلك'+ (CATALOG.custom?.some(a=>a.id===agentId)?" · "+label:""):'انسخ هذا وأرسله إلى '+label;
+    q('sendTitle').textContent=two?'إرسال هذه الرسالة في محادثة جديدة مع '+label:label+' · يمكنك نسخه ثم إرساله إلى وكيلك.';
+    q('copyMessage').textContent=two?'نسخ الرسالة وفتح '+label:'نسخ';
+    q('copyMessage').classList.remove('copied');
+    q('linkMessage').value=data.message;
+    q('linkMessage').scrollTop=0;
+    q('keyTitle').textContent=two?'فتح البطاقة التي يرسلها '+label+' ولصق المفتاح فيها':'انسخ المفتاح منفصلًا إلى خزنة الوكيل فقط';
+    q('changeAgent').textContent=general?'تريد الاختيار من القائمة؟ تغيير':'لست '+label+'؟ تغيير';
+    q('deskChange').textContent=q('changeAgent').textContent;
+    q('deskTitle').textContent='ربط '+label+' في تطبيق ERTH لسطح المكتب';
+    const url=location.origin+'/download';
+    q('deskURL').href=q('deskURL').textContent=url;
+    const note=s=>q('deskStatus').textContent=s;
+    note('يلزم تشغيل الخادم على الكمبيوتر. 127.0.0.1 يعمل على الجهاز نفسه فقط.');
+    q('copyURL').onclick=async()=>{try{await navigator.clipboard.writeText(url);note('تم نسخ الرابط')}catch{note('تعذر النسخ التلقائي. انسخ العنوان يدويًا.')}};
+    q('deskMail').onclick=async()=>{
+      try{
+        const d=await(await fetch('/api/desktop/email',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();
+        note(d.message||d.error)
+      }catch{note('تعذر الاتصال بالخادم')}
+    };
+    q('deskChange').onclick=q('pairBack').onclick=()=>q('changeAgent').click();
+    q('desktopLater').onclick=()=>q('later').click();
+    q('directLocal').onclick=()=>screen.classList.remove('desktopPair');
+    q('pairHelp').onclick=()=>feedback('يجب أن يكون وكيلك قادرًا على تشغيل الأكواد أو إرسال طلبات الويب. استخدم خزنة الوكيل للمفتاح.');
     q('linkHint').textContent = data.local
       ? (data.installed ? 'CLI متاح على الجهاز · ' + data.cmd : 'استخدم رفيق سطح المكتب على نفس الجهاز · لا يوجد CLI مكتشف')
       : 'الوكيل السحابي لا يصل إلى 127.0.0.1. اضبط نفق HTTPS في الربط والنماذج.';
+    if(manus)q('linkHint').textContent='يُعد '+label+' نفسه وفق هذه الرسالة، ولا حاجة إلى ملء أي شيء.';
+    if(general)q('linkHint').textContent='يجب أن يكون وكيلك قادرًا على تشغيل الأكواد أو إرسال طلبات الويب.';
     q('companion').hidden = !data.local;
+    if(two)q('pairHelp').onclick=()=>{
+      const url=prompt('رابط HTTPS لمحادثتك مع '+label+' على هذا الجهاز. لا تُدخل أسرارًا.',localStorage.getItem('erth_open_'+agentId)||'');
+      if(url===null)return;
+      if(!url)return localStorage.removeItem('erth_open_'+agentId);
+      try{
+        const v=new URL(url);
+        if(v.protocol!=='https:'||v.username||v.password||v.search||v.hash)throw Error();
+        localStorage.setItem('erth_open_'+agentId,v.href);
+        feedback('تم حفظ الرابط محليًا')
+      }catch{feedback('أدخل رابط HTTPS دون معاملات أو كلمة مرور')}
+    };
     q('companion').href = data.base + '/static/companion.html?agent=' + encodeURIComponent(agentId);
     const cli = CATALOG.local.find(item => item.id === agentId);
     q('cliInfo').hidden = !cli;
@@ -489,7 +539,7 @@
     mark('sentMark', false, 1);
     feedback('');
     display(data);
-    q('linkScreen').classList.add('open');
+    q('linkScreen').classList.add('open'); screen.scrollTop=0;
     function leave() {
       ++linkEpoch;
       clearInterval(PAIR_POLL_TIMER);
@@ -502,7 +552,16 @@
       try {
         if (share) await navigator.share({text:data.message});
         else await navigator.clipboard.writeText(data.message);
-        if (current()) mark('sentMark', true, 1);
+        if (!current()) return;
+        if(!share){
+          mark('sentMark', true, 1);
+          q('copyMessage').classList.add('copied');
+          if(two){
+            const address=localStorage.getItem('erth_open_'+agentId);
+            if(address)window.open(address,'_blank','noopener,noreferrer');
+            else return feedback('نُسخت الرسالة. افتح '+label+' يدويًا أو اضبط رابط محادثتك من زر ؟');
+          }
+        }
         feedback('');
       } catch (_) { feedback(share ? 'لم تتم المشاركة. جرّب النسخ.' : 'تعذر النسخ. استخدم HTTPS أو localhost واسمح بالحافظة.'); }
     }
@@ -529,7 +588,7 @@
     PAIR_POLL_TIMER = setInterval(async () => {
       try { display(await call('prepare')); }
       catch (_) { display({}); feedback('تعذّر التحقق من الجسر'); }
-    }, 1500);
+    }, 2000);
   }
 
   function openCustomModal(cat) {
@@ -578,6 +637,13 @@
         } else {
           notice.innerHTML = `<div class="erth-alert warn">${j.message}<br>كود التحقق المحلي: <b style="font-size:15px;letter-spacing:.15em">${j.local_code}</b></div>`;
         }
+        if(j.local_mode && j.magic_link){
+          const magic=document.createElement('a');
+          magic.href='/api/auth/magic'+new URL(j.magic_link).search;
+          magic.textContent='فتح رابط الدخول المحلي';
+          magic.style='display:block;color:#9ee7ff;min-height:44px';
+          notice.append(magic);
+        }
         q('erthCodeStep').style.display = 'flex';
         q('erthCodeInput').focus();
       } catch (e) {
@@ -602,7 +668,7 @@
         }
         AUTH_USER = j.user;
         q('erthAuthScreen').classList.remove('open');
-        openFirstAgent();
+        localStorage.setItem('erth_onboarding_done','1'); window.peopleHome();
       } catch (e) {
         notice.innerHTML = `<div class="erth-alert err">${e}</div>`;
       }
@@ -667,6 +733,7 @@
     const skip = () => {
       localStorage.setItem('erth_onboarding_done', '1');
       q('erthFirstAgentScreen').classList.remove('open');
+      if(!document.querySelector('#social')?.hidden)window.peopleHome();
     };
     q('erthSkipTopBtn').addEventListener('click', skip);
     q('erthSkipBottomBtn').addEventListener('click', skip);
@@ -724,7 +791,7 @@
       browse.onclick = openFirstAgent;
       document.querySelector('.erth-auth-btns').append(browse);
       document.addEventListener('click', e => {
-        if (e.target.closest('[data-local-id],[data-cloud-id],#erthGoogleBtn,#erthEmailToggleBtn,#erthCustomCloudBtn,#erthCustomLocalBtn,#erthSkipTopBtn,#erthSkipBottomBtn')) {
+        if (e.target.closest('[data-local-id],[data-cloud-id],#erthGoogleBtn,#erthEmailToggleBtn,#erthEmailSendBtn,#erthCustomCloudBtn,#erthCustomLocalBtn,#erthSkipTopBtn,#erthSkipBottomBtn')) {
           e.stopPropagation();
           window.connectOffice();
         }
@@ -757,9 +824,8 @@
       openFirstAgent();
     } else if (!AUTH_USER && !localStorage.getItem('erth_onboarding_done')) {
       openAuth();
-    } else if (!localStorage.getItem('erth_onboarding_done')) {
-      await refreshCatalog();
-      if (!CATALOG.any_connected) openFirstAgent();
+    } else if(params.get('screen')!=='office') {
+      window.peopleHome();
     }
   });
 })();

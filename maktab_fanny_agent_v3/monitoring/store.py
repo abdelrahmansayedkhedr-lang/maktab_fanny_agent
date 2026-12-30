@@ -17,7 +17,15 @@ def connect():
           id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, file TEXT, discipline TEXT,
           level TEXT, date TEXT, kind TEXT, ref TEXT, text TEXT, vector TEXT, digest TEXT);
         CREATE INDEX IF NOT EXISTS by_project ON chunks(project,file);
+        CREATE TABLE IF NOT EXISTS drawing_meta(
+          chunk INTEGER PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
+          layer TEXT COLLATE NOCASE, element TEXT COLLATE NOCASE, floor TEXT COLLATE NOCASE);
+        CREATE INDEX IF NOT EXISTS by_element ON drawing_meta(element,layer);
+        PRAGMA foreign_keys=ON;
         CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY,value TEXT);
+        CREATE TABLE IF NOT EXISTS tool_runs(
+          trace_id TEXT PRIMARY KEY,project TEXT,tool TEXT,started REAL,latency INTEGER,error TEXT);
+        CREATE INDEX IF NOT EXISTS by_tool_project ON tool_runs(project,started);
         CREATE TABLE IF NOT EXISTS runs(
           trace_id TEXT PRIMARY KEY, project TEXT, agent TEXT, started REAL, latency INTEGER,
           status TEXT, version TEXT, hash TEXT, steps TEXT, tokens INTEGER, hits INTEGER);

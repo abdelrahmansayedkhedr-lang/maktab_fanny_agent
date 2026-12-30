@@ -11,13 +11,15 @@
         <details open><summary>بيانات الملف وفلاتر البحث</summary>
           <div class="kfields">
             <label>التخصص<input data-id="discipline" placeholder="الكل"></label>
+            <label>طبقة الرسم<input data-id="layer" placeholder="WALLS"></label>
+            <label>رقم العنصر<input data-id="element" placeholder="WA0001"></label>
             <label>المستوى<input data-id="level" placeholder="الكل"></label>
             <label>نوع المصدر<select data-id="kind"><option value="">الكل</option><option value="spec">مواصفات</option><option value="price">أسعار</option><option value="quantity">كميات</option><option value="rebar">تسليح</option></select></label>
             <label>التاريخ<input type="date" data-id="date"></label>
           </div>
         </details>
-        <label class="kadd">＋ إضافة مستند<input type="file" data-id="upload" accept=".pdf,.docx,.xlsx,.txt,.md,.dxf,.csv" hidden></label>
-        <small>PDF · DOCX · XLSX · DXF · TXT · CSV · MD</small>
+        <label class="kadd">＋ إضافة مستند<input type="file" data-id="upload" accept=".pdf,.docx,.xlsx,.txt,.md,.dxf,.dwg,.json,.csv" hidden></label>
+        <small>PDF · DOCX · XLSX · DXF · DWG · JSON · TXT · CSV · MD</small>
         <section data-id="files"></section>
       </aside>
       <article>
@@ -31,6 +33,7 @@
         <section data-id="results"></section>
         <details data-id="monitor"><summary>مراقبة المهام وإصدارات التعليمات</summary>
           <div class="krow"><select aria-label="الإصدار" data-id="version"></select><button data-id="apply">تفعيل الإصدار</button></div>
+          <button type="button" data-id="traces">تنزيل سجل الأدوات والأعطال</button>
           <small>التكلفة غير متاحة · التوكنات تقديرية</small>
           <section data-id="runs"></section>
         </details>
@@ -45,7 +48,7 @@
     parent.append(item);
     return item;
   };
-  const filters = () => Object.fromEntries(['project','discipline','level','kind','date','query'].map(k=>[k,el(k).value.trim()]));
+  const filters = () => Object.fromEntries(['project','discipline','level','kind','date','query','layer','element'].map(k=>[k,el(k).value.trim()]));
   let current, epoch=0;
   const handle = fn => async event => {
     try {await fn(event);} catch(e){note(e.message);}
@@ -67,6 +70,13 @@
     el('version').value=state.version;
     el('remote').disabled=!state.rerank;
     el('remote').title=state.rerank?'اختياري':'معطل حتى ضبط ERTH_RERANK_PROVIDER';
+    el('traces').onclick=()=>{
+      if(project!==filters().project)return;
+      const file=new Blob([JSON.stringify({runs:state.runs,calls:state.calls},null,2)],{type:'application/json'});
+      const a=document.createElement('a');
+      a.download='erth-monitor.json';a.href=URL.createObjectURL(file);a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    };
     el('runs').replaceChildren();
     for(const run of state.runs){
       const card=add(el('runs'),'div','');

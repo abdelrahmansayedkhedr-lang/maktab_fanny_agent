@@ -35,9 +35,10 @@ echo تم العثور على بايثون: %PYCMD%
 %PYCMD% --version
 echo.
 
+if exist .venv\Scripts\python.exe set "PYCMD=.venv\Scripts\python.exe"
 REM ---------- 2) تثبيت المكتبات ----------
 echo جاري التحقق من المكتبات اللازمة...
-%PYCMD% -c "import ezdxf, openpyxl, docx" >nul 2>&1
+%PYCMD% -c "import ezdxf, openpyxl, docx, matplotlib, pypdf, win32com" >nul 2>&1
 if errorlevel 1 (
   echo المكتبات مش كاملة - جاري تثبيتها الآن ^(قد تأخذ دقيقة^)...
   %PYCMD% -m pip install --upgrade pip

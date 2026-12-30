@@ -44,6 +44,15 @@ def detect_windows_apps():
             },
         }
 
+    import winreg
+    from core.revit_bridge import revit_status
+    from core.asd_bridge import asd_status
+    progids=[]
+    with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT,"") as registry:
+        for i in range(winreg.QueryInfoKey(registry)[0]):
+            name=winreg.EnumKey(registry,i)
+            if name.lower()=="autocad.application" or name.lower().startswith("autocad.application."):
+                progids.append(name)
     revit_paths = _find_windows_exe([
         r"Autodesk\Revit 2026\Revit.exe",
         r"Autodesk\Revit 2025\Revit.exe",
@@ -72,6 +81,8 @@ def detect_windows_apps():
     return {
         "platform": sys.platform,
         "is_windows": True,
+        "autocad_progids":sorted(progids),
+        "bridges":{"revit":revit_status(timeout=2),"asd":asd_status(timeout=2)},
         "message": "تم فحص تطبيقات ويندوز الفعلية.",
         "apps": {
             "revit": {"installed": bool(revit_paths), "paths": revit_paths, "note": "مثبّت" if revit_paths else "غير مثبت"},

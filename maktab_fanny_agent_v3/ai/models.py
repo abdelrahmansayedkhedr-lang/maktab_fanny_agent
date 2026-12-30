@@ -13,8 +13,10 @@ def choose(requested, env):
         if requested in models and models[requested].available():
             return models[requested]
         raise RuntimeError(NO_PROVIDER_ERROR)
+    if models["ollama"].available():
+        return models["ollama"]
     for name, model in models.items():
-        if name == "ollama" and not env.get("OLLAMA_BASE_URL"):
+        if name == "ollama":
             continue
         if name in (
             "free_llm",

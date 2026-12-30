@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""TEST ONLY — خادم Revit وهمي للاختبار المحلي فقط. لا يُستدعى من مسار التشغيل الافتراضي."""
+"""[TEST-MOCK] TEST ONLY — خادم Revit وهمي للاختبار المحلي فقط. لا يُستدعى من مسار التشغيل الافتراضي."""
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 

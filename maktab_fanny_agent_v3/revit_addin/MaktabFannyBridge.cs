@@ -12,7 +12,11 @@ using System.Linq;
 using System.Net;
 using System.Text;
 using System.Threading;
+#if NETFRAMEWORK
 using System.Web.Script.Serialization;
+#else
+using System.Text.Json;
+#endif
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.DB.Structure;
@@ -49,7 +53,7 @@ namespace MaktabFannyBridge
             var req = BridgeServer.PendingPlan;
             if (req == null) return;
             try { req.Run(uiapp.ActiveUIDocument.Document); }
-            catch (Exception ex) { req.Error = ex.Message; }
+            catch (Exception ex) { req.Results.Clear(); req.Error = ex.Message; }
             req.Done.Set();
         }
     }
@@ -69,16 +73,17 @@ namespace MaktabFannyBridge
             FamilySymbol colType = null;
             foreach (var fs in new FilteredElementCollector(doc).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>())
             {
-                try { if (fs.Family.Name.ToLower().Contains("column")) { colType = fs; fs.Activate(); break; } }
+                try { if (fs.Family.Name.ToLower().Contains("column")) { colType = fs; break; } }
                 catch { }
             }
             double wallH = 3.0;
             if (Plan.ContainsKey("wall_height")) wallH = Convert.ToDouble(Plan["wall_height"]);
-            int stairIdx = 0;
+            wallH /= 0.3048;
             var created = new Dictionary<string, Element>();
             using (var t = new Transaction(doc, "MaktabFanny Build"))
             {
                 t.Start();
+                if (colType != null && !colType.IsActive) colType.Activate();
                 foreach (Dictionary<string, object> el in elements)
                 {
                     string id = Convert.ToString(el["id"]);
@@ -89,8 +94,8 @@ namespace MaktabFannyBridge
                         if (type == "wall" && el.ContainsKey("x1") && wallType != null && level != null)
                         {
                             var curve = Line.CreateBound(
-                                new XYZ(Convert.ToDouble(el["x1"]), Convert.ToDouble(el["y1"]), 0),
-                                new XYZ(Convert.ToDouble(el["x2"]), Convert.ToDouble(el["y2"]), 0));
+                                Point(el,"x1","y1"),
+                                Point(el,"x2","y2"));
                             var w = Wall.Create(doc, curve, wallType.Id, level.Id, wallH, 0.0, false, false);
                             SetMark(w, id, name); created[id] = w;
                             Results.Add(Ok(id, "Wall created, Mark=" + id));
@@ -99,20 +104,13 @@ namespace MaktabFannyBridge
                         {
                             double x = el.ContainsKey("x") ? Convert.ToDouble(el["x"]) : Convert.ToDouble(el["x1"]);
                             double y = el.ContainsKey("y") ? Convert.ToDouble(el["y"]) : Convert.ToDouble(el["y1"]);
-                            var c = doc.Create.NewFamilyInstance(new XYZ(x, y, 0), colType, level, Autodesk.Revit.DB.Structure.StructuralType.Column);
+                            var c = doc.Create.NewFamilyInstance(new XYZ(x/0.3048, y/0.3048, 0), colType, level, Autodesk.Revit.DB.Structure.StructuralType.Column);
                             SetMark(c, id, name); created[id] = c;
                             Results.Add(Ok(id, "Column created, Mark=" + id));
                         }
                         else if (type == "stair" && el.ContainsKey("x1") && wallType != null && level != null)
                         {
-                            double z = 0.18 * (stairIdx + 1);
-                            var curve = Line.CreateBound(
-                                new XYZ(Convert.ToDouble(el["x1"]), Convert.ToDouble(el["y1"]), z - 0.18),
-                                new XYZ(Convert.ToDouble(el["x2"]), Convert.ToDouble(el["y2"]), z - 0.18));
-                            var w = Wall.Create(doc, curve, wallType.Id, level.Id, 0.18, 0.0, false, false);
-                            SetMark(w, id, name); created[id] = w;
-                            stairIdx++;
-                            Results.Add(Ok(id, "Stair tread created, Mark=" + id));
+                            Results.Add(new Dictionary<string, object> { {"id",id},{"status","skipped"},{"note","native stair needs runs, landings and elevations"} });
                         }
                         else if (type == "rebar")
                         {
@@ -134,12 +132,13 @@ namespace MaktabFannyBridge
                                 else
                                 {
                                     var geo = el["geometry"] as Dictionary<string, object>;
-                                    double gx1 = geo != null && geo.ContainsKey("x1") ? Convert.ToDouble(geo["x1"]) : (el.ContainsKey("x") ? Convert.ToDouble(el["x"]) : 0);
-                                    double gy1 = geo != null && geo.ContainsKey("y1") ? Convert.ToDouble(geo["y1"]) : (el.ContainsKey("y") ? Convert.ToDouble(el["y"]) : 0);
-                                    double gx2 = geo != null && geo.ContainsKey("x2") ? Convert.ToDouble(geo["x2"]) : gx1;
-                                    double gy2 = geo != null && geo.ContainsKey("y2") ? Convert.ToDouble(geo["y2"]) : gy1;
-                                    var curve = Line.CreateBound(new XYZ(gx1, gy1, 0.1), new XYZ(gx2, gy2, 0.1));
-                                    var rb = Rebar.CreateFromCurves(doc, RebarShape.Standard, bt, host, curve, new XYZ(0, 0, 1), new XYZ(1, 0, 0), false, false);
+                                    if (geo == null || !geo.ContainsKey("x1") || Point(geo,"x1","y1").IsAlmostEqualTo(Point(geo,"x2","y2"))) {
+                                        Results.Add(new Dictionary<string, object> { {"id",id},{"status","skipped"},{"note","requires bar path, cover and placement"} });
+                                        continue;
+                                    }
+                                    var curve = Line.CreateBound(Point(geo,"x1","y1"),Point(geo,"x2","y2"));
+                                    var rb = Rebar.CreateFromCurves(doc, RebarStyle.Standard, bt, null, null, host,
+                                        XYZ.BasisZ, new List<Curve>{curve}, RebarHookOrientation.Left, RebarHookOrientation.Left, true, true);
                                     SetMark(rb, id, name);
                                     Results.Add(Ok(id, "Rebar created in host " + hostId + ", Mark=" + id));
                                 }
@@ -163,12 +162,15 @@ namespace MaktabFannyBridge
                         Results.Add(new Dictionary<string, object> { { "id", id }, { "status", "error" }, { "note", ex.Message } });
                     }
                 }
-                t.Commit();
+                if(t.Commit()!=TransactionStatus.Committed) throw new InvalidOperationException("Revit transaction was not committed");
             }
         }
 
         static Dictionary<string, object> Ok(string id, string note)
         { return new Dictionary<string, object> { { "id", id }, { "status", "ok" }, { "note", note } }; }
+
+        static XYZ Point(Dictionary<string,object> e,string x,string y)
+        { return new XYZ(Convert.ToDouble(e[x])/0.3048,Convert.ToDouble(e[y])/0.3048,0); }
 
         static void Tag(Element el, string id)
         {
@@ -178,7 +180,8 @@ namespace MaktabFannyBridge
         static void SetMark(Element el, string id, string name)
         {
             // Mark = رقم العنصر، Comments = اسمه — نفس المانيفست في كل صيغة
-            try { var p = el.LookupParameter("Mark"); if (p != null) p.Set(id); } catch { }
+            var mark=el.get_Parameter(BuiltInParameter.ALL_MODEL_MARK);
+            if(mark==null || !mark.Set(id)) throw new InvalidOperationException("Mark unavailable");
             try { var p = el.LookupParameter("Comments"); if (p != null) p.Set(name); } catch { }
             Tag(el, id);
         }
@@ -222,13 +225,26 @@ namespace MaktabFannyBridge
                 HttpListenerContext ctx;
                 try { ctx = _listener.GetContext(); }
                 catch { break; }
-                new Thread(() => Handle(ctx)) { IsBackground = true }.Start();
+                new Thread(() => { try { Handle(ctx); } catch { ctx.Response.Abort(); } }) { IsBackground = true }.Start();
             }
         }
 
+#if !NETFRAMEWORK
+        private static object Decode(JsonElement v) {
+            switch(v.ValueKind) {
+                case JsonValueKind.Object: return v.EnumerateObject().ToDictionary(p=>p.Name,p=>Decode(p.Value));
+                case JsonValueKind.Array: return v.EnumerateArray().Select(Decode).ToArray();
+                case JsonValueKind.Number: return v.GetDouble();
+                default: return v.ToString();
+            }
+        }
+#endif
+        private readonly object gate = new object();
         private void Handle(HttpListenerContext ctx)
         {
+#if NETFRAMEWORK
             var ser = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 };
+#endif
             string json = "{}";
             try
             {
@@ -246,25 +262,49 @@ namespace MaktabFannyBridge
             }
             else if (ctx.Request.Url.AbsolutePath == "/build")
             {
-                _busy = true;
-                var body = ser.Deserialize<Dictionary<string, object>>(json);
-                PendingPlan = new BuildRequest { Plan = body["plan"] as Dictionary<string, object> };
-                App.Evt.Raise();
-                PendingPlan.Done.WaitOne(TimeSpan.FromMinutes(10));
-                var req = PendingPlan;
-                outObj = new Dictionary<string, object> {
-                    { "ok", req.Error == null }, { "error", req.Error ?? "" }, { "results", req.Results } };
-                _busy = false;
+                if(ctx.Request.HttpMethod!="POST" || ctx.Request.Headers["X-ERTH-Approval"]!="write" || ctx.Request.Headers["Origin"]!=null) {
+                    ctx.Response.StatusCode=403; ctx.Response.Close(); return;
+                }
+                lock(gate) {
+                    if(_busy || (PendingPlan!=null && !PendingPlan.Done.WaitOne(0))) {
+                        ctx.Response.StatusCode=409; ctx.Response.Close(); return;
+                    }
+                    _busy=true;
+                }
+                try {
+#if NETFRAMEWORK
+                    var body = ser.Deserialize<Dictionary<string, object>>(json);
+#else
+                    using var parsed=JsonDocument.Parse(json);
+                    var body=(Dictionary<string,object>)Decode(parsed.RootElement);
+#endif
+                    var req = new BuildRequest { Plan = body["plan"] as Dictionary<string, object> };
+                    PendingPlan=req;
+                    if(App.Evt.Raise()!=ExternalEventRequest.Accepted) {
+                        req.Done.Set();
+                        throw new InvalidOperationException("Revit event rejected");
+                    }
+                    if(!req.Done.WaitOne(TimeSpan.FromMinutes(9)))
+                        throw new TimeoutException("Execution state unknown. Check Revit before retrying.");
+                    outObj = new Dictionary<string, object> {
+                        { "ok", req.Error == null }, { "error", req.Error ?? "" }, { "results", req.Results } };
+                } catch(Exception ex) {
+                    outObj=new {ok=false,error=ex.Message};
+                } finally { _busy=false; }
             }
             else if (ctx.Request.Url.AbsolutePath == "/clear")
             {
-                outObj = new Dictionary<string, object> { { "ok", true }, { "note", "delete MF_ID elements manually in Revit or extend handler" } };
+                outObj = new Dictionary<string, object> { { "ok", false }, { "note", "delete MF_ID elements manually in Revit or extend handler" } };
             }
             else
             {
                 outObj = new Dictionary<string, object> { { "ok", false }, { "error", "not found" } };
             }
+#if NETFRAMEWORK
             string payload = ser.Serialize(outObj);
+#else
+            string payload = JsonSerializer.Serialize(outObj);
+#endif
             var bytes = Encoding.UTF8.GetBytes(payload);
             ctx.Response.ContentType = "application/json";
             ctx.Response.ContentLength64 = bytes.Length;

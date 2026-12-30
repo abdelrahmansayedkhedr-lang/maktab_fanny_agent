@@ -400,27 +400,27 @@ def build_providers(env=None):
         if pid == "gemini":
             provs[pid] = GeminiProvider(
                 env.get(spec["key_env"], ""),
-                env.get(spec["model_env"], spec["default_model"]),
-                env.get(spec["base_env"], spec["default_base"]),
+                env.get(spec["model_env"]) or spec["default_model"],
+                env.get(spec["base_env"]) or spec["default_base"],
             )
         elif pid == "anthropic":
             provs[pid] = AnthropicProvider(
                 env.get(spec["key_env"], ""),
-                env.get(spec["model_env"], spec["default_model"]),
-                env.get(spec["base_env"], spec["default_base"]),
+                env.get(spec["model_env"]) or spec["default_model"],
+                env.get(spec["base_env"]) or spec["default_base"],
             )
         elif pid == "ollama":
             provs[pid] = OllamaProvider(
-                env.get(spec["base_env"], spec["default_base"]),
-                env.get(spec["model_env"], spec["default_model"]),
+                env.get(spec["base_env"]) or spec["default_base"],
+                env.get(spec["model_env"]) or spec["default_model"],
             )
         else:
             provs[pid] = OpenAICompatProvider(
                 pid,
                 spec["label"],
-                env.get(spec["base_env"], spec["default_base"]),
+                env.get(spec["base_env"]) or spec["default_base"],
                 env.get(spec["key_env"], ""),
-                env.get(spec["model_env"], spec["default_model"]),
+                env.get(spec["model_env"]) or spec["default_model"],
             )
     return provs
 
@@ -436,8 +436,8 @@ def get_connections_snapshot():
         pid = spec["id"]
         p = provs.get(pid)
         key_val = env.get(spec["key_env"], "") if spec["key_env"] else ""
-        model_val = env.get(spec["model_env"], spec["default_model"]) if spec["model_env"] else spec["default_model"]
-        base_val = env.get(spec["base_env"], spec["default_base"]) if spec["base_env"] else spec["default_base"]
+        model_val = env.get(spec["model_env"]) or spec["default_model"] if spec["model_env"] else spec["default_model"]
+        base_val = env.get(spec["base_env"]) or spec["default_base"] if spec["base_env"] else spec["default_base"]
         out.append({
             "id": pid,
             "label": spec["label"],

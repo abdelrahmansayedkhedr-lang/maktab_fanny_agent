@@ -20,7 +20,7 @@ class RevitNotDetected(Exception):
 def _req(method, path, payload=None, timeout=30):
     url = REVIT_BRIDGE_URL.rstrip("/") + path
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Content-Type": "application/json"} if data else {}
+    headers = {"Content-Type": "application/json","X-ERTH-Approval":"write"} if data else {}
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
@@ -47,5 +47,7 @@ def build_in_revit(plan, timeout=600):
     if st["state"] == "busy":
         raise RevitNotDetected("جسر Revit مشغول حاليًا ببناء آخر — انتظر اكتماله ثم أعد المحاولة.")
     out = _req("POST", "/build", {"plan": plan}, timeout=timeout)
+    if not out.get("ok",True):
+        raise RevitNotDetected(out.get("error") or "تعذر اعتماد معاملة Revit")
     return out
 

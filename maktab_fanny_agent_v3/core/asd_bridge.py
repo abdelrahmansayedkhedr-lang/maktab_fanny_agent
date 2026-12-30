@@ -7,7 +7,7 @@
 import json, os, urllib.request
 
 ASD_BRIDGE_URL = os.environ.get("ASD_BRIDGE_URL", "http://127.0.0.1:8767")
-STRUCTURAL_TYPES = {"column", "wall", "floor", "stair"}
+STRUCTURAL_TYPES = {"column", "wall", "floor", "slab", "stair", "rebar"}
 
 
 class ASDNotAvailable(Exception):
@@ -17,7 +17,7 @@ class ASDNotAvailable(Exception):
 def _req(method, path, payload=None, timeout=30):
     url = ASD_BRIDGE_URL.rstrip("/") + path
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Content-Type": "application/json"} if data else {}
+    headers = {"Content-Type": "application/json", "X-ERTH-Approval":"write"} if data else {}
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
@@ -49,5 +49,17 @@ def send_plan_to_asd(plan, timeout=600):
     structural = {"source": plan.get("source"), "wall_height": plan.get("wall_height"),
                   "elements": [e for e in plan.get("elements", []) if e.get("type") in STRUCTURAL_TYPES],
                   "counts": {}}
-    return _req("POST", "/build", {"plan": structural}, timeout=timeout)
+    payload = {"plan":structural}
+    if st["detail"].get("mode")=="structural-dxf":
+        import base64,tempfile
+        from pathlib import Path
+        from core.exports import write_model_dxf
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"structural.dxf"
+            write_model_dxf({**plan,**structural},str(path))
+            payload["dxf"]=base64.b64encode(path.read_bytes()).decode("ascii")
+    result=_req("POST","/build",payload,timeout=timeout)
+    if not result.get("ok",True) or not result.get("results"):
+        raise ASDNotAvailable(result.get("error") or "لم يُرجع الجسر نتيجة عناصر")
+    return result
 

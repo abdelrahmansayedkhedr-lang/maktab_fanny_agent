@@ -310,7 +310,7 @@
 
 <header class="topbar">
   <div class="brand-wrap">
-    <button id="openKnowledge" title="مكتبة المشروع">RAG</button>
+    <button id="goHome" class="btn">☰ ERTH</button><button id="openKnowledge" title="مكتبة المشروع">RAG</button>
     <div class="brand-badge" style="background:linear-gradient(135deg,#10B981,#0EA5E9,#6366F1);font-size:11px;letter-spacing:.05em">ERTH</div>
     <div style="min-width:0">
       <div class="brand-title" id="projTitle">ERTH · 12 وكيل تخصصي + REVIT · موديل واحد</div>
@@ -366,7 +366,7 @@
           <button class="btn" id="stepBtn">+1</button>
           <input type="range" class="scrubber" id="scrubber" min="0" max="100" value="0">
           <button class="btn" id="speedBtn">×1</button>
-          <button class="btn" id="srcToggleBtn">المصدر: Building 4</button>
+          <button class="btn" id="srcToggleBtn">عرض مثال توضيحي</button>
           <span class="cur-el" id="curElLabel">جاهز للتشغيل…</span>
         </div>
         <div class="legend" id="planLegend"></div>
@@ -570,7 +570,7 @@
       <div class="chat-head">
         <div style="display:flex;align-items:center;gap:8px">
           <b>PROJECT CHAT</b>
-          <span class="badge on" id="chatConnBadge">مترابط</span>
+          <span class="badge on" id="chatConnBadge">المكتب المحلي</span>
         </div>
         <div class="chat-tools">
           <select class="mini" id="templateSel" title="طريقة تواصل الوكلاء">
@@ -585,6 +585,8 @@
           <button class="btn" id="boqBtn">حصر + مقايسة</button>
           <button class="btn" id="demoPlan">لوحة تجريبية</button>
           <a id="downloadExport" class="btn" style="display:none">تنزيل التصدير</a>
+          <a class="btn" id="getManifest" href="/download/manifest" style="display:none">Manifest</a>
+          <a class="btn" id="getDWG" href="/download/dwg" style="display:none">DWG</a>
           <select class="mini" id="exportSel">
             <option value="">تصدير…</option>
             <option value="model">موديل DXF</option>
@@ -629,13 +631,13 @@ const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const KIND_COLOR = {
-  wall:'#334155', slab:'#FDE68A', room:'#FEF3C7', column:'#0F172A',
+  rebar:'#d94632',wall:'#334155', slab:'#FDE68A', room:'#FEF3C7', column:'#0F172A',
   curtain:'#0284C7', stair:'#2563EB', door:'#16A34A', window:'#0284C7',
   plumb:'#059669', hvac:'#EA580C', elec:'#CA8A04', furn:'#9333EA',
   facade:'#0891B2', grid:'#94A3B8', dim:'#64748B', text:'#475569', other:'#64748B'
 };
 const KIND_AR = {
-  wall:'حوائط', curtain:'زجاج', column:'أعمدة', slab:'بلاطات', stair:'سلالم',
+  rebar:'تسليح',window:'شبابيك',wall:'حوائط', curtain:'زجاج', column:'أعمدة', slab:'بلاطات', stair:'سلالم',
   door:'أبواب', plumb:'سباكة', hvac:'تكييف', elec:'كهرباء', furn:'أثاث', facade:'واجهات'
 };
 
@@ -645,7 +647,7 @@ let SIM_IDX = 0;
 let SIM_PLAYING = true;
 let SIM_SPEED = 1;
 let SIM_TIMER = null;
-let SIM_SOURCE = 'showcase';
+let SIM_SOURCE = 'dxf';
 let SIM_CHAT_EMITTED = new Set();
 let LIVE_SEEN_IDS = new Set();
 let LAST_MSG_ID = 0;
@@ -719,7 +721,7 @@ function renderRail(){
 
 function profile(a){
   if (!a.bridge_status) return '';
-  return [a.connected ? 'متصل' : 'في انتظار الربط', a.intro, a.every && 'كل '+a.every+' دقائق'].filter(Boolean).join(' · ');
+  return [a.connected ? 'متصل' : a.kind==='cli'&&!a.installed?'غير مثبّت':'في انتظار الربط', a.intro, a.every && 'كل '+a.every+' دقائق'].filter(Boolean).join(' · ');
 }
 function insertMention(id){
   const inp = $('#chatInput');
@@ -733,7 +735,7 @@ function appendChatMessage(fromId, toId, text, ts, opts={}){
   const div = document.createElement('div');
   div.className = 'cmsg ' + (opts.isErr ? 'is-err' : (fromId === 'user' ? 'is-user' : (fromId === 'system' ? 'is-sys' : '')));
   if(fromId === 'system'){
-    div.innerHTML = `<span class="ctext">${esc(text)}</span><span class="ctime">${esc(ts||'')}</span>`;
+    div.innerHTML = `<span class="ctext">${esc(text).replace(/@[\w\u0600-\u06ff-]+/g,'<mark>$&</mark>')}</span><span class="ctime">${esc(ts||'')}</span>`;
   } else {
     const f = agentInfo(fromId);
     const t = toId ? agentInfo(toId) : null;
@@ -743,7 +745,7 @@ function appendChatMessage(fromId, toId, text, ts, opts={}){
     div.innerHTML = `
       <span class="cdot" style="background:${esc(fCol)}"></span>
       <span class="croute">${route}</span>
-      <span class="ctext">${esc(text)}</span>
+      <span class="ctext">${esc(text).replace(/@[\w\u0600-\u06ff-]+/g,'<mark>$&</mark>')}</span>
       <span class="ctime">${esc(ts || '')}</span>`;
   }
   box.appendChild(div);
@@ -753,21 +755,40 @@ function appendChatMessage(fromId, toId, text, ts, opts={}){
 }
 
 /* ================= Simulation Loader & Replay Engine ================= */
-async function loadSim(source='showcase'){
+async function loadSim(source='dxf'){
   SIM_SOURCE = source;
   try{
     const r = await fetch('/api/sim/events?source=' + encodeURIComponent(source));
     const d = await r.json();
-    if(!d.ok) return;
+    const blank=!d.ok;
+    for(const c of $$('.replay-controls button:not(#srcToggleBtn),#scrubber'))c.disabled=blank;
+    $('.inset-3d').hidden=blank;
+    if(blank){
+      SIM=null;
+      $('#planCanvas').onclick=null;
+      $('#floorHeading').textContent='ERTH';
+      $('#floorSub').textContent=d.error;
+      $('#planLegend').replaceChildren();
+      $('#kpiElements').textContent='0';
+      $('#playPauseBtn').textContent='▶ تشغيل';
+      renderFacade();
+      clearInterval(SIM_TIMER);
+      $('#projTitle').textContent=d.error;
+      $('#curElLabel').textContent=d.error;
+      $('#srcToggleBtn').textContent='عرض مثال توضيحي';
+      for(const c of [$('#planCanvas'),$('#main3d')])c?.getContext('2d')?.clearRect(0,0,c.width,c.height);
+      return;
+    }
     SIM = d;
+    $('#floorSub').textContent=source==='showcase'?'مثال توضيحي':'اضغط على أي عنصر لعرض بياناته';
     $('#projTitle').textContent = String(d.title || 'ERTH · 12 وكيل تخصصي + REVIT · موديل واحد').replace(/BUILDING\s*4/ig, 'ERTH');
     $('#floorHeading').textContent = d.floor || 'GROUND FLOOR';
     $('#scrubber').max = Math.max(0, d.elements.length);
-    $('#srcToggleBtn').textContent = 'المصدر: ' + (source === 'showcase' ? 'Building 4' : 'لوحة DXF');
+    $('#srcToggleBtn').textContent = 'المصدر: ' + (source === 'showcase' ? 'مثال · العودة للوحة' : 'عرض مثال توضيحي');
     renderLegend();
     renderFacade();
     restartSim();
-  }catch(e){}
+  }catch(e){$('#curElLabel').textContent="تعذر تحميل المعاينة"}
 }
 
 function renderLegend(){
@@ -821,7 +842,7 @@ function advanceOne(){
     if(ce.at_idx === SIM_IDX && !SIM_CHAT_EMITTED.has(ce.at_idx)){
       SIM_CHAT_EMITTED.add(ce.at_idx);
       const t = new Date().toTimeString().slice(0,8);
-      appendChatMessage(ce.from, ce.to, `[#${ce.element_id}] ${ce.text}`, t, {isErr: ce.is_err});
+      appendChatMessage(ce.from, ce.to, `[مثال توضيحي] [#${ce.element_id}] ${ce.text}`, t, {isErr: ce.is_err});
     }
   }
   SIM_IDX++;
@@ -886,6 +907,21 @@ function drawPlan(){
 
   const list = SIM.elements.slice(0, SIM_IDX);
 
+  cv.onclick=ev=>{
+    const r=cv.getBoundingClientRect(), x=(ev.clientX-r.left)*W/r.width,y=(ev.clientY-r.top)*H/r.height;
+    const hits=list.filter(el=>{
+      if(!el.pts?.length)return false;
+      const [a,b=a]=el.pts,dx=X(b[0])-X(a[0]),dy=Y(b[1])-Y(a[1]),u=x-X(a[0]),v=y-Y(a[1]);
+      const t=Math.min(1,Math.max(0,(u*dx+v*dy)/(dx*dx+dy*dy||1)));
+      return Math.hypot(u-t*dx,v-t*dy)<10*dpr;
+    });
+    if(!hits.length)return;
+    const dialog=document.createElement('dialog');
+    dialog.style='max-width:min(480px,90%);margin:auto;padding:22px;border-radius:22px;max-height:75vh;overflow:auto';
+    dialog.innerHTML='<button class="btn">إغلاق</button>'+hits.map(e=>'<h3>'+esc(e.id+' · '+e.label)+'</h3>'+esc([e.material,e.host_id,e.agent].filter(Boolean).join(' · '))+'<p>'+esc(Object.entries(e.dimensions||{}).map(([k,v])=>k+' = '+v).join(' · '))+'</p>').join('');
+    dialog.querySelector('button').onclick=()=>dialog.close();
+    dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
+  };
   // Layer 1: Slabs / Rooms / Furniture fills
   for(const el of list){
     if(el.kind === 'slab' || el.kind === 'room' || el.kind === 'furn'){
@@ -946,7 +982,10 @@ function drawPlan(){
         ctx.moveTo(cx, cy);
         ctx.lineTo(cx + Math.cos(a0) * rad, cy + Math.sin(a0) * rad);
         ctx.stroke();
-      } else if(el.kind === 'plumb' || el.kind === 'elec'){
+       } else if(el.kind==='rebar'){
+        ctx.beginPath(); ctx.arc(cx,cy,3*dpr,0,Math.PI*2);
+        ctx.fillStyle='#d94632'; ctx.fill();
+      } else if(el.kind === 'plumb'  || el.kind === 'elec'){
         const r = Math.max(4 * dpr, 0.42 * sc);
         ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.fillStyle = el.fill || KIND_COLOR[el.kind];
@@ -988,6 +1027,7 @@ function drawPlan(){
       ctx.beginPath(); ctx.arc(cx, cy, 4.5 * dpr, 0, Math.PI * 2);
       ctx.fillStyle = '#F59E0B'; ctx.fill();
       ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
+      ctx.fillStyle="#123d39";ctx.font="bold "+13*dpr+"px Cairo";ctx.fillText(cur.agent,cx,cy-14*dpr);
       ctx.restore();
     }
   }
@@ -1529,7 +1569,7 @@ $('#fileInput').addEventListener('change', async e => {
   if(d.ok){
     await fetch('/api/runfile', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({path:d.path})});
     setTimeout(() => loadSim('dxf'), 1200);
-  }
+  }else alert(d.error);
 });
 $('#boqBtn').addEventListener('click', async () => {
   const r=await fetch('/api/runfile',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
@@ -1548,7 +1588,7 @@ $('#exportSel').addEventListener('change', async e => {
   e.target.value = '';
 });
 async function dispatchApp(url){
-  if(!confirm('اعتماد إرسال العناصر للكتابة في '+url.split('/')[2]+'؟')) return;
+  if(!confirm('اعتماد الكتابة (AutoCAD سيحفظ المستند الحالي باسم DWG جديد) في '+url.split('/')[2]+'؟')) return;
   const result=await fetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-ERTH-Approval':'write'}, body:'{}'});
   if(!result.ok) alert('تعذر اعتماد الكتابة');
 }
@@ -1568,12 +1608,14 @@ async function pollState(){
     const d = await r.json();
     for(const m of (d.messages || [])){
       if(m.id > LAST_MSG_ID && !LIVE_SEEN_IDS.has(m.id)){
-        LIVE_SEEN_IDS.add(m.id);
+        window.dispatchEvent(new CustomEvent('erth-message',{detail:m})); LIVE_SEEN_IDS.add(m.id);
         LAST_MSG_ID = m.id;
         appendChatMessage(m.agent, m.to_agent, m.text, m.ts, {isErr: m.kind === 'error'});
       }
     }
     const link=$('#downloadExport'), kind=link.dataset.kind;
+    $('#getManifest').style.display=d.outputs?.manifest?'inline-block':'none';
+    $('#getDWG').style.display=d.outputs?.dwg?'inline-block':'none';
     link.style.display=d.outputs?.[kind]?'inline-block':'none';
     if(kind) link.href='/download/'+kind;
     if(d.outputs && d.outputs.word) $('#dlWord').style.display = 'inline-block';
@@ -1651,7 +1693,7 @@ window.addEventListener('resize', fitCanvases);
 (async () => {
   await pollRoster();
   fitCanvases();
-  await loadSim('showcase');
+  await loadSim('dxf');
   pollState();
   setInterval(pollState, 1600);
   setInterval(pollRoster, 4000);
@@ -1660,5 +1702,7 @@ window.addEventListener('resize', fitCanvases);
 <script src="/static/erth_onboarding.js"></script>
 <link rel="stylesheet" href="/static/knowledge.css">
 <script src="/static/knowledge.js"></script>
+<link rel="stylesheet" href="/static/community.css">
+<script src="/static/community.js"></script>
 </body>
 </html>

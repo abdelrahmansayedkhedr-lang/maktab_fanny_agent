@@ -26,6 +26,8 @@ jobs:
           python tools/verify_exports.py
           python tools/verify_provider_local.py
           python tools/rag_TEST.py
+          python tools/engineering_TEST.py
           python tools/downloads_TEST.py
           python tools/link_TEST.py
+          python tools/community_TEST.py
           python tools/acceptance_TEST.py

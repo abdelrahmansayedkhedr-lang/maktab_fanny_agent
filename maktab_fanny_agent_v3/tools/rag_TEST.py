@@ -104,6 +104,26 @@ class Knowledge(unittest.TestCase):
         self.index("لوحة.dxf", (ROOT / "demo_plan.dxf").read_bytes())
         self.assertIn("WA0001", self.job("WA0001")["answer"])
 
+        hit = self.job(
+            "قطر التسليح", element="r0001", layer="mf-rebar", level="Level 1"
+        )
+        self.assertIn("16.0", hit["answer"])
+        self.assertEqual(len(hit["sources"]), 1)
+        self.assertEqual(self.job("wall", layer="COLUMNS")["answer"], EMPTY)
+        self.assertEqual(self.job("WA0001", element="WA0002")["answer"], EMPTY)
+
+    def test_manifest(self):
+        from core.element_plan import build_element_plan
+
+        raw = json.dumps(build_element_plan(str(ROOT / "demo_plan.dxf"))).encode()
+        self.index("model_manifest.json", raw)
+        self.assertIn("CO0001", self.job("column", element="CO0001")["answer"])
+        dispatch("remove", dict(self.project, file="model_manifest.json"))
+        with store.connect() as db:
+            self.assertEqual(
+                db.execute("SELECT count(*) FROM drawing_meta").fetchone()[0], 0
+            )
+
     def test_guard(self):
         seed = secrets.token_hex(20)
         self.index(

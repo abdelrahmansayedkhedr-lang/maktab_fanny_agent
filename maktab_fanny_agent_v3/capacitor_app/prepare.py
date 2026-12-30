@@ -17,7 +17,7 @@ from core.local_agents import (
 
 out = app / "www"
 out.mkdir(exist_ok=True)
-for file in ["erth_onboarding.css", "erth_onboarding.js", "erth_logo_pro.jpg"]:
+for file in ["erth_onboarding.css", "erth_onboarding.js", "erth_logo_pro.jpg", "dome.svg"]:
     (out / "static").mkdir(exist_ok=True)
     shutil.copy(root / "static" / file, out / "static")
 shutil.copytree(root / "fonts", out / "fonts", dirs_exist_ok=True)

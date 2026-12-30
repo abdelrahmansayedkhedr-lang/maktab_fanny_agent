@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">
+<defs><linearGradient id="g" x2=".9" y2="1"><stop stop-color="#92ffd4"/><stop offset="1" stop-color="#00936c"/></linearGradient></defs>
+<path fill="url(#g)" d="M23 60Q24 27 64 14L70 4L76 14Q117 29 118 60ZM18 64H123V74H18ZM25 77H116V104Q70 121 25 104Z"/>
+<path stroke="#003f3c" stroke-width="7" stroke-linecap="round" d="M52 84v8m31-8v8"/>
+<path fill="#ffca4b" stroke="#624820" stroke-width="2" d="M100 66l39 27-18 1 8 18-9 4-8-18-12 13Z"/>
+<text x="71" y="137" text-anchor="middle" fill="#47d6a3" font-family="sans-serif" font-weight="bold" letter-spacing="3" font-size="21">ERTH</text></svg>

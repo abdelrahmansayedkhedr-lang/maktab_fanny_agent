@@ -54,7 +54,7 @@ def run(page, base, name):
     assert base+'/api/v1/inbox' in message and 'Instinct' in message
     shot('2')
     page.click('#copyKey')
-    expect(page.locator('#linkFeedback')).to_contain_text('تم النسخ')
+    expect(page.locator('#linkFeedback')).to_contain_text('استخدم خزنة الوكيل')
     vault['instinct'] = page.evaluate('navigator.clipboard.readText()')
     page.evaluate("navigator.clipboard.writeText('')")
     assert request('/api/v1/inbox', token='wrong') is None
@@ -99,7 +99,7 @@ def run(page, base, name):
             expect(page.locator('#linkTitle')).to_contain_text(label)
             if cat == 'Local':
                 page.click('#copyKey')
-                expect(page.locator('#linkFeedback')).to_contain_text('تم النسخ')
+                expect(page.locator('#linkFeedback')).to_contain_text('استخدم خزنة الوكيل')
                 with page.expect_popup() as popup:
                     page.click('#companion')
                 companion = popup.value

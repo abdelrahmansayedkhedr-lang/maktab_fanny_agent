@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="AcCoreMgd" HintPath="$(AsdDir)\AcCoreMgd.dll" Private="false"/>
+    <Reference Include="AcDbMgd" HintPath="$(AsdDir)\AcDbMgd.dll" Private="false"/>
+    <Reference Include="AcMgd" HintPath="$(AsdDir)\AcMgd.dll" Private="false"/>
+    <Reference Include="System.Web.Extensions"/>
+  </ItemGroup>
+</Project>

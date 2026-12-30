@@ -57,6 +57,24 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         p.goto(offline)
         expect(p.locator("#erthAuthScreen")).to_be_visible()
         capture("apk_assets_login")
+        p.get_by_text("معاينة ملف محلي").click()
+        from core.element_plan import build_element_plan
+
+        plan = build_element_plan(str(ROOT / "demo_plan.dxf"))
+        p.locator("#manifestFile").set_input_files(
+            dict(
+                name="model_manifest.json",
+                mimeType="application/json",
+                buffer=json.dumps(plan).encode(),
+            )
+        )
+        expect(p.locator("#info")).to_contain_text("WA0001")
+        p.locator("#progress").evaluate(
+            "el=>{el.value=78;el.dispatchEvent(new Event('input'))}"
+        )
+        expect(p.locator("#info")).to_contain_text("R0045")
+        capture("apk_assets_manifest")
+        p.click("#viewer button")
         p.get_by_text("استعراض الوكلاء على الجهاز").click()
         expect(p.locator("[data-cloud-id]")).to_have_count(4)
         capture("apk_assets_catalog")

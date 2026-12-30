@@ -34,3 +34,9 @@ node_modules/
 
 **/output/
 .venv/
+*.zip
+distribution/
+**/revit_addin/bin/
+**/revit_addin/obj/
+**/asd_addin/bin/
+**/asd_addin/obj/

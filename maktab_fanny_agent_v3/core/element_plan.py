@@ -182,7 +182,7 @@ def build_element_plan(dxf_path, cfg=None):
         counts[e["type"]] = counts.get(e["type"], 0) + 1
     return {
         "source": os.path.basename(dxf_path),
-        "units": "meters (assumed from drawing units; verify INSUNITS on your machine)",
+        "units": "meters", "insunits":data.get("insunits",0), "unit_to_m":data.get("unit_to_m",1),
         "wall_height": wall_h,
         "default_level": level_name,
         "elements": elements,

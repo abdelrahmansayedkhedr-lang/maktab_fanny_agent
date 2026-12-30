@@ -1,5 +1,5 @@
 /* Service Worker — ERTH Studio PWA (v7) */
-const CACHE = 'erth-studio-rag-v1';
+const CACHE = 'erth-community-v2';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -7,6 +7,7 @@ const SHELL = [
   '/static/icon-512.png',
   '/static/erth_onboarding.css',
   '/static/erth_onboarding.js',
+  '/static/dome.svg','/static/friends.svg','/static/community.css','/static/community.js','/static/knowledge.css','/static/knowledge.js',
   '/fonts/Cairo-Regular.ttf',
   '/fonts/Cairo-Bold.ttf'
 ];
@@ -28,7 +29,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   // API & bridge & auth & downloads always hit network directly (never stale)
-  if (e.request.method !== 'GET' || url.search || url.pathname.startsWith('/api/') || url.pathname.startsWith('/bridge/') || url.pathname.startsWith('/download/')) {
+  if (e.request.method !== 'GET' || url.search || url.pathname.startsWith('/api/') || url.pathname.startsWith('/bridge/') || url.pathname.startsWith('/download') || url.pathname.endsWith('.zip')) {
     return;
   }
   e.respondWith(

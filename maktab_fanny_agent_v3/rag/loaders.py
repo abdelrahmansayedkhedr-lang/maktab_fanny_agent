@@ -1,6 +1,7 @@
 """Yield a stable, human-readable reference and text. Never execute file content."""
 
 import io
+import json
 import re
 import zipfile
 from pathlib import Path
@@ -10,6 +11,23 @@ from ai.guard import safe_chunk
 
 def rows(values):
     return " | ".join(str(x) if x is not None else "" for x in values)
+
+
+def records(elements):
+    for e in elements:
+        layer, eid, level = (str(e.get(k, "")) for k in ("layer", "id", "level"))
+        if not eid:
+            raise ValueError("عنصر بلا رقم")
+        dims = e.get("dimensions", {})
+        text = rows(
+            [e.get(k) for k in ("name", "type", "material", "host_id")]
+            + [
+                "طول" if "length" in dims else "",
+                "تسليح قطر" if "diameter_mm" in dims else "",
+                json.dumps(dims, ensure_ascii=False),
+            ]
+        )
+        yield f"لوحة Model · {layer} · {eid} · {level}", text, (layer, eid, level)
 
 
 def sections(name, raw):
@@ -54,28 +72,25 @@ def sections(name, raw):
                         yield f"{sheet.title} · صف {n}", head + "\n" + rows(row)
         finally:
             book.close()
-    elif ext == ".dxf":
+    elif ext == ".json":
+        yield from records(json.loads(raw)["elements"])
+    elif ext in (".dxf", ".dwg"):
         import ezdxf
         from tempfile import TemporaryDirectory
 
         with TemporaryDirectory() as td:
-            path = Path(td) / "drawing.dxf"
+            path = Path(td) / ("drawing" + ext)
             path.write_bytes(raw)
+            if ext == ".dwg":
+                from core.dwg_convert import convert_dwg_to_dxf
+
+                path = Path(convert_dwg_to_dxf(str(path), str(Path(td) / "converted")))
             doc = ezdxf.readfile(path)
             from core.element_plan import build_element_plan
             from core.boq import load_config
 
             cfg = load_config(str(Path(__file__).resolve().parents[1] / "config.json"))
-            for element in build_element_plan(str(path), cfg)["elements"]:
-                g = element["geometry"]
-                if g["kind"] == "segment":
-                    import math
-
-                    length = math.hypot(g["x2"] - g["x1"], g["y2"] - g["y1"])
-                    yield (
-                        f"لوحة Model · {element['layer']} · {element['id']}",
-                        f"{element['category_ar']} {element['type']} طول الخط المحسوب {length:.4f} م",
-                    )
+            yield from records(build_element_plan(str(path), cfg)["elements"])
             for layout in doc.layouts:
                 for e in layout.query("TEXT MTEXT INSERT"):
                     text = (
@@ -87,6 +102,7 @@ def sections(name, raw):
                         yield (
                             f"لوحة {layout.name} · {e.dxf.layer} #{e.dxf.handle}",
                             text,
+                            (e.dxf.layer, e.dxf.handle, ""),
                         )
     elif ext in (".txt", ".md", ".csv"):
         title = ""
@@ -104,15 +120,16 @@ def sections(name, raw):
 
 def chunks(name, raw):
     count = size = 0
-    for ref, text in sections(name, raw):
+    for ref, text, *tags in sections(name, raw):
+        meta = tuple(safe_chunk(t)[:140] for t in tags[0]) if tags else ("", "", "")
         text = safe_chunk(text)
         if not text:
             continue
         for start in range(0, len(text), 800):
             count += 1
             size += len(text[start : start + 900])
-            if count > 5000 or size > 2000000:
+            if count > 20000 or size > 6000000:
                 raise ValueError("قسّم الملف إلى أجزاء أصغر")
-            yield safe_chunk(ref), text[start : start + 900]
+            yield safe_chunk(ref), text[start : start + 900], meta
             if start + 900 >= len(text):
                 break
