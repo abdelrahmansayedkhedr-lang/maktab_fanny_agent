@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+from core import workspace_bridge as workspace
+
 STATIC_DIR = os.path.join(HERE, "static")
 FONTS_DIR = os.path.join(HERE, "fonts")
 OUT_DIR = os.path.join(HERE, "output")
@@ -41,7 +43,7 @@ def emit(agent, kind, text, to_agent=None, element_id=None, pass_num=None):
             "agent": agent,
             "to_agent": to_agent or "",
             "kind": kind,
-            "text": text,
+            "text": workspace.SECRET.sub("[مفتاح محجوب]", text),
             "ts": time.strftime("%H:%M:%S"),
             "element_id": element_id or "",
             "pass_num": pass_num,
@@ -149,7 +151,18 @@ def default_roster():
             "connection_label": "سحابة — ربط مباشر هنا",
             "provider": None, "model": "", "role": note,
         })
-    return _apply_assignments(roster)
+    roster = _apply_assignments(roster)
+    enrich(roster)
+    return roster
+
+
+def enrich(agents):
+    from core.bridge import agent_status
+    profiles = workspace.profiles()
+    for a in agents:
+        if a.get("category") in ("local", "cloud") or a["id"] in profiles:
+            legacy = agent_status(a["id"]) == "connected"
+            a.update(profiles.get(a["id"], {"connected": legacy, "bridge_status": "connected" if legacy else "waiting"}))
 
 
 def agent_label(agent_id):
@@ -238,13 +251,16 @@ def process_message(text, template):
                 mentioned.append(a["id"])
 
     emit("system", "system", f"نمط التنسيق: {template} • جاري توجيه الرسالة للفريق…")
-    chosen = pick_agents(text, template, ids, mentioned)
+    linked = workspace.profiles()
+    chosen = [aid for aid in pick_agents(text, template, ids, mentioned) if aid not in linked]
 
     # @mentions للوكلاء الخارجيين (Muse/Instinct/hyv./Cue/Manus/Grok) عبر الجسر أو Webhook
     try:
         from core import bridge as _bridge
         from core.local_agents import call_webhook_agent
         for a in roster:
+            if a["id"] in linked:
+                continue
             if a["kind"] == "cloud_only" and (a["id"] in mentioned or template == "round_table"):
                 if a.get("webhook_url"):
                     emit(a["id"], "thinking", "إرسال عبر Webhook…", to_agent="planner")
@@ -266,7 +282,7 @@ def process_message(text, template):
                              to_agent=a["id"])
                     else:
                         emit(a["id"], "system",
-                             f"غير مربوط بعد. افتح تبويب «الربط والنماذج» واضغط «ربط عبر جسر Pachat» بجانب {a['label']}.")
+                             f"غير مربوط بعد. افتح تبويب «الربط والنماذج» واضغط «ربط عبر جسر ERTH» بجانب {a['label']}.")
     except Exception:
         pass
 
@@ -362,6 +378,8 @@ class Handler(BaseHTTPRequestHandler):
             body = body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Content-Length", str(len(body)))
         if extra_headers:
             for k, v in extra_headers.items():
@@ -419,8 +437,74 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": False, "error": "Unauthorized — رمز الوصول (LAN token) مطلوب"}, 401)
         return False, False
 
+    def _agent_route(self, path, raw=b""):
+        if not path.startswith("/api/v1/"):
+            return False
+        try:
+            body = json.loads(raw or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            status, result = workspace.request(self.command, path[8:], self.headers.get("Authorization", ""), query, body)
+            if status == 200 and result.get("duplicate") is False:
+                emit(result["agent"], "result", body["text"], to_agent="user")
+            self._json(result, status)
+        except (ValueError, TypeError):
+            self._json({"error": "بيانات غير صالحة. لا ترسل المفاتيح في الرسائل."}, 400)
+        return True
+
+    def _manage(self, path, raw):
+        try:
+            if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+                raise ValueError
+            if self.headers.get_content_type() != "application/json":
+                raise ValueError
+            origin = self.headers.get("Origin")
+            if origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host"):
+                raise ValueError
+            body = json.loads(raw)
+            aid = body.get("agent_id") or body.get("agent")
+            agent = next(a for a in default_roster() if a["id"] == aid and a.get("category") in ("cloud", "local"))
+            from core.providers import load_assignments
+            base = f"http://127.0.0.1:{self.server.server_port}"
+            if agent["category"] == "cloud":
+                base = (os.getenv("ERTH_BRIDGE_URL") or load_assignments().get("tunnel_url") or base).rstrip("/")
+            result = workspace.manage(path.split("/")[-1], agent, base)
+            self._send(200, json.dumps(result), extra_headers={"Cache-Control": "no-store"})
+        except (ValueError, StopIteration, AttributeError, TypeError):
+            self._json({"error": "راجع الوكيل وعنوان جسر ERTH في إعدادات الربط"}, 400)
+
+    def _read_payload(self, path):
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            if length < 0:
+                raise ValueError
+        except ValueError:
+            self._json({"error": "طول غير صالح"}, 400)
+            return None
+        if length > 1048576 and (path.startswith("/api/v1/") or getattr(self.server, "agents_only", False)):
+            self._json({"error": "الطلب أكبر من الحد المسموح"}, 413)
+            return None
+        return self.rfile.read(length)
+
+    def do_PATCH(self):
+        path = urllib.parse.urlsplit(self.path).path
+        raw = self._read_payload(path)
+        if raw is not None and not self._agent_route(path, raw):
+            self._send(404, b"")
+
+    do_PUT = do_PATCH
+
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
+        if self._agent_route(path):
+            return
+        guide = re.fullmatch(r"/install/([\w-]+)\.md", path)
+        if guide and any(a["id"] == guide[1] for a in default_roster()):
+            self._send(200, workspace.guide(guide[1]), "text/markdown; charset=utf-8")
+            return
+        if getattr(self.server, "agents_only", False):
+            return self._send(404, b"")
         ok_auth, set_cookie = self._check_lan_auth(path)
         if not ok_auth:
             return
@@ -514,12 +598,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/agents/catalog":
             try:
                 from core.local_agents import detect_cli_agents, get_cloud_catalog, CLOUD_COLLAPSED_COUNT, LOCAL_COLLAPSED_COUNT
-                from core.bridge import agent_status
                 from core.providers import load_assignments
                 cloud = get_cloud_catalog()
-                for c in cloud:
-                    c["bridge_status"] = agent_status(c["id"])
-                    c["connected"] = c["bridge_status"] == "connected"
                 local = detect_cli_agents()
                 assign = load_assignments()
                 custom = []
@@ -533,10 +613,10 @@ class Handler(BaseHTTPRequestHandler):
                         "سحابة — ربط مباشر هنا" if cat == "cloud"
                         else ("API Key — مفتاح في .env" if cat == "api" else "على كمبيوترك — ربط محلي")
                     )
-                    if cat in ("cloud", "local"):
-                        entry["bridge_status"] = agent_status(ca["id"])
-                        entry["connected"] = entry["bridge_status"] == "connected"
                     custom.append(entry)
+                for item in local:
+                    item["category"] = "local"
+                enrich(cloud + local + custom)
                 self._json({
                     "ok": True,
                     "cloud": cloud,
@@ -545,7 +625,7 @@ class Handler(BaseHTTPRequestHandler):
                     "local_collapsed": LOCAL_COLLAPSED_COUNT,
                     "custom": custom,
                     "tunnel_url": assign.get("tunnel_url", ""),
-                    "any_connected": any(x.get("connected") for x in cloud) or any(x.get("connected") for x in custom),
+                    "any_connected": any(x.get("connected") for x in cloud + local) or any(x.get("connected") for x in custom),
                 })
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, 500)
@@ -628,12 +708,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 from core.providers import get_connections_snapshot, load_assignments
                 from core.local_agents import detect_cli_agents
-                from core.bridge import agent_status
                 assign = load_assignments()
                 roster = default_roster()
-                for a in roster:
-                    if a["kind"] == "cloud_only":
-                        a["bridge_status"] = agent_status(a["id"])
                 self._json({
                     "ok": True,
                     "providers": get_connections_snapshot(),
@@ -653,7 +729,7 @@ class Handler(BaseHTTPRequestHandler):
                 assign = load_assignments()
                 provs = build_providers()
                 for a in roster:
-                    eff = a.get("provider") or assign.get("default_provider") or ("stub" if a["kind"] == "provider" else None)
+                    eff = a.get("provider") or assign.get("default_provider")
                     if eff:
                         p = provs.get(eff)
                         a["effective_provider"] = eff
@@ -664,13 +740,6 @@ class Handler(BaseHTTPRequestHandler):
             with STATE["lock"]:
                 for a in roster:
                     a["status"] = STATE["status"].get(a["id"], "idle")
-            try:
-                from core.bridge import agent_status
-                for a in roster:
-                    if a["kind"] == "cloud_only":
-                        a["bridge_status"] = agent_status(a["id"])
-            except Exception:
-                pass
             self._json({"roster": roster, "template": STATE["template"]})
             return
         if path == "/api/outputs":
@@ -745,8 +814,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
-        length = int(self.headers.get("Content-Length", 0) or 0)
-        raw = self.rfile.read(length) if length else b""
+        raw = self._read_payload(path)
+        if raw is None:
+            return
+
+        if self._agent_route(path, raw):
+            return
+        if getattr(self.server, "agents_only", False):
+            return self._send(404, b"")
+        if not self._check_lan_auth(path)[0]:
+            return
+        if path in ("/api/link/prepare", "/api/link/issue", "/api/link/revoke"):
+            return self._manage(path, raw)
 
         # --- مسارات الدخول الحقيقي (ERTH Auth POST) ---
         if path == "/api/auth/email/request":
@@ -804,6 +883,9 @@ class Handler(BaseHTTPRequestHandler):
             if text.startswith("__template__:"):
                 self._json({"ok": True, "template": template})
                 return
+            if workspace.SECRET.search(text):
+                return self._json({"error":"لا ترسل مفتاح الربط في الشات"}, 400)
+            workspace.owner_message(text)
             emit("user", "user", text, to_agent="planner")
             threading.Thread(target=process_message, args=(text, template), daemon=True).start()
             self._json({"ok": True})
@@ -1009,7 +1091,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/config/test":
             try:
                 body = json.loads(raw.decode("utf-8")) if raw else {}
-                pid = (body.get("provider") or "stub").strip()
+                pid = (body.get("provider") or "").strip()
                 mdl = (body.get("model") or "").strip() or None
                 from core.providers import test_provider
                 res = test_provider(pid, model_override=mdl)
@@ -1029,14 +1111,19 @@ class Handler(BaseHTTPRequestHandler):
                     del_id = body.get("id")
                     assign["custom_agents"] = [c for c in customs if c.get("id") != del_id]
                     save_assignments(assign)
+                    workspace.manage("revoke", {"id":del_id,"label":""}, "")
                     self._json({"ok": True})
                     return
                 raw_label = (body.get("label") or body.get("name") or "").strip()
+                if len(raw_label) > 80 or re.search(r"[<>\r\n]", raw_label) or workspace.SECRET.search(raw_label):
+                    raise ValueError("استخدم اسماً قصيراً في سطر واحد")
                 raw_id = (body.get("id") or "").strip().lower()
                 cid = re.sub(r"[^a-zA-Z0-9_\-]", "", raw_id)
                 if not cid and raw_label:
                     import hashlib
                     cid = "custom_" + hashlib.sha1(raw_label.encode("utf-8")).hexdigest()[:6]
+                if cid in ("user","system") or (cid and any(a["id"] == cid and a["group"] != "custom" for a in default_roster())):
+                    raise ValueError("هذا المعرّف محجوز")
                 if not cid:
                     self._json({"ok": False, "error": "يرجى إدخال اسم الوكيل المخصص."}, 400)
                     return
@@ -1054,8 +1141,8 @@ class Handler(BaseHTTPRequestHandler):
                     "kind": "cloud_only" if category == "cloud" else ("provider" if category == "api" else (body.get("kind") or "provider")),
                     "category": category,
                     "connection_label": conn_label,
-                    "color": body.get("color") or ("#6366F1" if category == "cloud" else ("#0EA5E9" if category == "api" else "#8B5CF6")),
-                    "provider": body.get("provider") or "stub",
+                    "color": body["color"] if re.fullmatch(r"#[a-fA-F0-9]{6}", body.get("color") or "") else ("#6366F1" if category == "cloud" else ("#0EA5E9" if category == "api" else "#8B5CF6")),
+                    "provider": body.get("provider") or "",
                     "model": body.get("model") or "",
                     "webhook_url": body.get("webhook_url") or "",
                     "role": body.get("role") or f"وكيل مخصص ({conn_label})",
@@ -1073,6 +1160,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 body = json.loads(raw.decode("utf-8")) if raw else {}
                 agent_id = (body.get("agent_id") or body.get("agent") or "external").strip()
+                if agent_id in ("user", "system") or agent_id in workspace.profiles():
+                    raise ValueError("هذا المعرّف محجوز")
                 label = (body.get("label") or agent_id).strip()
                 from core.bridge import create_pairing, setup_message
                 from core.providers import load_assignments
@@ -1082,8 +1171,7 @@ class Handler(BaseHTTPRequestHandler):
                 base_url = tunnel or f"http://127.0.0.1:{self.server.server_port}"
                 tunnel_needed = ("127.0.0.1" in base_url) or ("localhost" in base_url)
                 msgs = setup_message(label, code, base_url)
-                emit("system", "system",
-                     f"تم إنشاء كود ربط لـ {label}: {code} — الجسر: {base_url}")
+
                 self._json({
                     "ok": True,
                     "agent_id": agent_id,
@@ -1109,9 +1197,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if action == "heartbeat":
                 hb = heartbeat(code)
-                if hb:
-                    set_status(p["agent_id"], "done")
-                    emit(p["agent_id"], "system", f"[{p['label']}] متصل عبر الجسر ✓ (نبضة حقيقية)")
+
                 self._json({"ok": bool(hb)})
                 return
             # message
@@ -1120,6 +1206,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 body = {}
             text = (body.get("text") or "").strip()
+            if workspace.SECRET.search(text) or p["agent_id"] in workspace.profiles():
+                return self._json({"error":"استخدم جسر ERTH بالمفتاح"}, 403)
             if text:
                 set_status(p["agent_id"], "working")
                 emit(p["agent_id"], "result", text)
@@ -1279,6 +1367,7 @@ def main():
     ap.add_argument("--lan", action="store_true", help="تشغيل مع حماية رمز دخول لموبايل أندرويد على نفس الواي فاي")
     ap.add_argument("--token", default="", help="تحديد رمز وصول يدوي لوضع --lan")
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--bridge-port", type=int, help="منفذ محلي مستقل للنفق، يتيح واجهات الوكلاء فقط")
     args = ap.parse_args()
 
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -1306,6 +1395,10 @@ def main():
         LAN_TOKEN = tok
 
     server = ThreadingHTTPServer((host, args.port), Handler)
+    if args.bridge_port:
+        bridge_server = ThreadingHTTPServer(("127.0.0.1", args.bridge_port), Handler)
+        bridge_server.agents_only = True
+        threading.Thread(target=bridge_server.serve_forever, daemon=True).start()
     local_url = f"http://127.0.0.1:{args.port}/"
     print(f"مساحة العمل شغالة على الكمبيوتر: {local_url}")
     if LAN_TOKEN:

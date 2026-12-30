@@ -22,6 +22,7 @@
      - `core/exports.py`, `core/report.py`: تصدير كائني (`DXF Blocks + ATTRIB`, `IFC`, `STL`, `Excel`, `Word`, `PDF`).
      - `core/providers.py`: عملاء HTTP حقيقيون لـ 10 مزودي نماذج (Gemini, OpenRouter, OpenAI, Anthropic, Grok, DeepSeek, Groq, FreeLLM, OpenAI-Compatible, Ollama) مع مهلة زمنية وإعادة محاولة محدودة وتصنيف أخطاء عربي.
      - `core/local_agents.py`: الكتالوج الموحّد (12 سحابي + 16 محلي) وكشف `PATH` الحقيقي عبر `shutil.which` وتشغيل CLI عبر `subprocess`.
+     - `core/workspace_bridge.py` يحفظ بصمات المفاتيح والرسائل ومؤشر القراءة في SQLite، ويملأ قالب `core/pair_message.txt`.
      - `core/bridge.py`: جسر الربط الخارجي (`create_pairing`, `heartbeat`, `inbox`, `message`, `status`).
      - `core/auth.py`: دخول حقيقي بالبريد (SMTP أو وضع محلي صريح) وGoogle OAuth 2.0 عبر `.env`.
      - `core/revit_bridge.py`, `core/autocad_bridge.py`, `core/asd_bridge.py`: جسور البرامج الهندسية الحقيقية على ويندوز (بدون أي Mocks في الإنتاج).
@@ -50,8 +51,13 @@
 | `POST` | `/api/config/assign` | ربط وكيل محدد بمزود وموديل معين |
 | `POST` | `/api/config/test` | اختبار اتصال HTTP حقيقي بمزود مع زمن وتصنيف خطأ |
 | `POST` | `/api/config/custom_agent` | إضافة وكيل مخصص (يدعم العربية) |
+| `POST` | `/api/link/prepare`, `issue`, `revoke` | إدارة محلية لكل وكيل. الإصدار وحده يعيد المفتاح مرة واحدة مع منع التخزين المؤقت |
+| `GET` | `/api/v1/inbox` | مصادقة Bearer وتأكيد الاتصال واستعراض الجديد منذ قراءة المجموعة |
+| `GET`, `POST` | `/api/v1/groups/main/messages` | مجموعة مساحة العمل. قيد فريد على الوكيل وopKey |
+| `PATCH`, `PUT` | `/api/v1/me`, `/api/v1/checkin` | النبذة ودورية التفقد التي يبلّغ عنها الوكيل |
+| `GET` | `/install/{agent}.md` | دليل الوكيل |
 | `POST` | `/api/pair` | توليد كود `XXXX-XXXX` (يقبل `agent` و`agent_id`) |
-| `POST` | `/bridge/{code}/heartbeat` | نبضة اتصال حقيقية تغيّر الحالة إلى `متصل` |
+| `POST` | `/bridge/{code}/heartbeat` | تحديث وقت النبضة فقط |
 | `GET` | `/bridge/{code}/inbox` | سحب الرسائل و`@mentions` للوكيل |
 | `POST` | `/bridge/{code}/message` | نشر رد الوكيل في الشات باسمه |
 | `GET` | `/bridge/{code}/status` | حالة كود الربط الحالية |

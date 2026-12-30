@@ -125,18 +125,17 @@ async def bridge_heartbeat(code: str, db: Session = Depends(get_db)):
     if not p:
         return error_response(404, "INVALID_CODE", "كود ربط غير صالح أو منتهي.", "Invalid or expired pairing code.")
     now = datetime.now(timezone.utc)
-    p.status = "connected"
     p.last_heartbeat_at = now
     agent = db.get(Agent, p.agent_id)
     if agent:
-        agent.status = "connected"
+        agent.status = p.status
         agent.last_seen_at = now
     db.commit()
     await event_hub.broadcast(
         "bridge.heartbeat",
-        {"agent_slug": p.agent_slug, "label": p.agent_label, "status": "connected", "ts": now.isoformat()},
+        {"agent_slug": p.agent_slug, "label": p.agent_label, "status": p.status, "ts": now.isoformat()},
     )
-    return {"ok": True, "status": "connected", "agent_id": p.agent_slug}
+    return {"ok": True, "status": p.status, "agent_id": p.agent_slug}
 
 
 @router.get("/bridge/{code}/inbox")
@@ -147,6 +146,10 @@ async def bridge_inbox(code: str, db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc)
     p.status = "connected"
     p.last_heartbeat_at = now
+    agent = db.get(Agent, p.agent_id)
+    if agent:
+        agent.status = "connected"
+        agent.last_seen_at = now
     msgs = db.scalars(
         select(BridgeInboxMessage)
         .where(BridgeInboxMessage.pairing_id == p.id, BridgeInboxMessage.delivered.is_(False))
@@ -173,7 +176,6 @@ async def bridge_post_message(code: str, body: BridgeMessageBody, db: Session = 
     ws = ensure_default_workspace(db)
     thread = db.scalar(select(ChatThread).where(ChatThread.workspace_id == ws.id).limit(1))
     now = datetime.now(timezone.utc)
-    p.status = "connected"
     p.last_heartbeat_at = now
     msg = Message(
         thread_id=thread.id,
@@ -186,7 +188,7 @@ async def bridge_post_message(code: str, body: BridgeMessageBody, db: Session = 
     db.add(msg)
     agent = db.get(Agent, p.agent_id)
     if agent:
-        agent.status = "connected"
+        agent.status = p.status
         agent.last_seen_at = now
     db.commit()
     db.refresh(msg)

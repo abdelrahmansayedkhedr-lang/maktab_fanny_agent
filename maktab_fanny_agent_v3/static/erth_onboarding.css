@@ -342,3 +342,28 @@
   .erth-card{padding:14px;border-radius:20px}
   .erth-mascot-wrap{width:132px;height:132px}
 }
+
+#linkScreen {z-index:1400;text-align:center;font:15px/1.65 Cairo,sans-serif;padding:18px 14px}
+#linkScreen main {width:min(100%,510px);margin:auto;display:block;flex:none}
+#linkIcon {width:62px;height:62px;border-radius:50%;display:grid;place-items:center;margin:auto;font:bold 22px Cairo;color:white;box-shadow:0 0 0 5px #ffffff14;border:1px solid #ffffff40}
+#linkTitle {font-size:23px;margin:12px 0 16px;overflow-wrap:anywhere}
+#linkScreen article {border:1px solid #33415e;border-radius:24px;padding:22px 24px 10px;background:#101a31;box-shadow:0 18px 48px #0003}
+.linkStep {display:flex;gap:12px;text-align:right;align-items:baseline;overflow-wrap:anywhere}
+.linkStep span {border:1px solid #697798;color:#cfdbfa;flex:none;border-radius:50%;width:28px;height:28px;text-align:center;line-height:26px}
+.linkStep .done {background:#5ee5ae;border-color:transparent;color:#08352b;font-weight:bold}
+#linkMessage {width:100%;height:clamp(85px,15vh,140px);background:#091226;color:#c1cce2;border:1px solid #283852;font:13px/1.85 Cairo;padding:10px 13px;border-radius:12px;resize:none;margin:12px 0 0}
+#linkScreen button {background:none;border:none;font:600 14px Cairo;color:#a4c5ff;cursor:pointer;min-height:44px;padding:0 9px}
+#linkScreen button:hover {text-decoration:underline}
+.linkActions {display:flex;justify-content:center;gap:14px}
+#linkHint {font-size:12px;color:#f4c889}
+#linkScreen hr {border:none;border-top:1px solid #2c3b54;margin:17px 0}
+#linkScreen #copyKey {background:white;color:#101831;border-radius:13px;width:100%;margin:15px 0 6px;font-size:16px}
+#linkState,#linkFeedback {font-size:13px;color:#becce4;overflow-wrap:anywhere}
+#linkScreen #later {margin-top:9px;color:#c6d0e5}
+#linkScreen #revokeKey {color:#ffb2a8}
+@media(max-width:520px){
+ #linkScreen article {padding:16px 15px 7px}
+ #linkScreen {font-size:14px}
+ #linkTitle {font-size:21px}
+}
+#companion,#cliInfo {color:#a4c5ff;font-size:13px;overflow-wrap:anywhere}

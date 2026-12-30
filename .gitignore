@@ -23,3 +23,5 @@ backend/.venv/
 backend/data/
 .pytest_cache/
 
+
+.erth-bridge/

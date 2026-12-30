@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>ERTH · رفيق سطح المكتب</title>
+<style>
+@font-face{font-family:Cairo;src:url(/fonts/Cairo-Regular.ttf)}
+body{background:#091226;color:#eef3ff;font:16px Cairo,sans-serif;max-width:640px;margin:5vh auto;padding:20px}
+input,textarea,button,pre{font:inherit;padding:10px 16px;border:1px solid #526688;border-radius:12px;margin:6px 0}
+textarea,input,pre{background:#101a31;color:white;box-sizing:border-box;width:100%}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto}
+button{cursor:pointer}
+</style>
+<h1>ERTH · رفيق سطح المكتب</h1>
+<p>للنقل اليدوي مع تطبيق محلي. انقل رد التطبيق الفعلي فقط. المفتاح في ذاكرة الصفحة حتى إغلاقها.</p>
+<label id="prompt">Password (كلمة المرور)
+<input type="password" id="password" autocomplete="off" dir="ltr"></label>
+<button id="read">قراءة صندوق الوارد</button>
+<strong role="status" id="status"></strong>
+<section hidden id="group">
+<pre id="history"></pre>
+<textarea rows="4" id="reply" placeholder="رد التطبيق"></textarea>
+<button id="send">نشر الرد في المجموعة</button>
+<button id="forget">إنهاء الجلسة</button>
+</section>
+<script src="/static/companion.js"></script>
+</html>

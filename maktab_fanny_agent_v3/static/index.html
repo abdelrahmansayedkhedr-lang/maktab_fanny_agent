@@ -509,7 +509,7 @@
         <div class="facade-card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
             <div>
-              <h2>مركز الربط والنماذج (API · CLI · Pachat Bridge · Webhook · BIM)</h2>
+              <h2>مركز الربط والنماذج (API · CLI · ERTH Bridge · Webhook · BIM)</h2>
               <p style="margin:0">اربط أي نموذج أو وكيل وتقدر تخصّص لكل وكيل تخصصي موديل مستقل — الكل يتكلم مع بعض في شات واحد.</p>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -530,7 +530,7 @@
         <div class="section-title">1) مزودات الذكاء الاصطناعي (API Keys تُحفظ محليًا في <code>.env</code>)</div>
         <div class="conn-grid" id="providersGrid"></div>
 
-        <div class="section-title">2) الوكلاء السحابيون عبر جسر Pachat (Muse / Instinct / hyv. / Cue / Manus / Grok)</div>
+        <div class="section-title">2) الوكلاء السحابيون عبر جسر ERTH (Muse / Instinct / hyv. / Cue / Manus / Grok)</div>
         <div class="conn-grid" id="cloudGrid"></div>
 
         <div class="section-title">3) مصفوفة ربط الوكلاء (خصّص موديل أو Webhook لكل وكيل)</div>
@@ -619,19 +619,6 @@
   <button class="mnav-btn" data-mtab="connections" onclick="mobSwitch('connections')"><span class="ico">🔗</span>الربط</button>
 </nav>
 
-<!-- Pairing Modal -->
-<div class="modal-bg" id="pairModal">
-  <div class="modal">
-    <h2 style="margin:0 0 6px" id="pairTitle">ربط وكيل خارجي</h2>
-    <p style="margin:0;font-size:12px;color:var(--muted)">انسخ الرسالة التالية والصقها مرة واحدة داخل تطبيق الوكيل. سيتواصل مباشرة مع هذا الشات ويحتفظ بهويته وذاكرته.</p>
-    <textarea id="pairText" readonly></textarea>
-    <div style="display:flex;justify-content:flex-end;gap:8px">
-      <button class="btn" onclick="$('#pairModal').classList.remove('open')">إغلاق</button>
-      <button class="btn btn-primary" onclick="copyPair()">نسخ الرسالة</button>
-    </div>
-  </div>
-</div>
-
 <script>
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
@@ -710,7 +697,7 @@ function renderRail(){
       const activeCls = ACTIVE_AGENT === a.id ? 'active' : '';
       const workCls = st === 'working' ? 'working' : '';
       html += `
-        <div class="agent-node ${activeCls} ${workCls}" title="${esc(a.label)} — ${esc(a.role||'')}\nاضغط لذكر @${esc(a.id)}" onclick="insertMention('${esc(a.id)}')">
+        <div class="agent-node ${activeCls} ${workCls}" title="${esc(a.label)} ${esc(profile(a))} — ${esc(a.role||'')}\nاضغط لذكر @${esc(a.id)}" onclick="insertMention('${esc(a.id)}')">
           <span class="status-dot ${esc(st)}"></span>
           <div class="agent-circle" style="background:${esc(a.color||'#334155')}">${esc((a.code||a.id).slice(0,4))}</div>
           <div class="agent-code">${esc(a.code || a.id)}</div>
@@ -726,6 +713,10 @@ function renderRail(){
   ).join('');
 }
 
+function profile(a){
+  if (!a.bridge_status) return '';
+  return [a.connected ? 'متصل' : 'في انتظار الربط', a.intro, a.every && 'كل '+a.every+' دقائق'].filter(Boolean).join(' · ');
+}
 function insertMention(id){
   const inp = $('#chatInput');
   inp.value = (inp.value ? inp.value.trim() + ' ' : '') + '@' + id + ' ';
@@ -743,7 +734,8 @@ function appendChatMessage(fromId, toId, text, ts, opts={}){
     const f = agentInfo(fromId);
     const t = toId ? agentInfo(toId) : null;
     const fCol = fromId === 'user' ? '#0E7C66' : (f.color || '#334155');
-    const route = t ? `${esc(f.code || fromId)} → ${esc(t.code || toId)}` : esc(f.code || fromId);
+    const sender = f.category === "cloud" || f.category === "local" ? f.label : f.code;
+    const route = t ? `${esc(sender || fromId)} → ${esc(t.code || toId)}` : esc(sender || fromId);
     div.innerHTML = `
       <span class="cdot" style="background:${esc(fCol)}"></span>
       <span class="croute">${route}</span>
@@ -1163,7 +1155,7 @@ async function loadConnections(){
     </div>`;
   }).join('');
 
-  // Cloud Pachat bridge cards
+  // Cloud ERTH bridge cards
   const cloud = d.roster.filter(a => a.kind === 'cloud_only');
   $('#cloudGrid').innerHTML = cloud.map(a => {
     const bs = a.bridge_status || 'not_paired';
@@ -1176,9 +1168,9 @@ async function loadConnections(){
           </div>
           <span class="badge ${bs==='connected'?'on':'off'}">${bs==='connected'?'متصل ✓':'في انتظار الربط'}</span>
         </div>
-        <div style="font-size:11px;color:var(--muted)">${esc(a.role)}</div>
+        <div style="font-size:11px;color:var(--muted)">${esc(a.role)}<br>${esc(profile(a))}</div>
         <div style="display:flex;gap:6px">
-          <button class="btn btn-primary" onclick="pairAgent('${esc(a.id)}','${esc(a.label)}')">🔗 ربط عبر جسر Pachat</button>
+          <button class="btn btn-primary" onclick="ERTH.openCloudPairing('${esc(a.id)}')">🔗 ربط عبر جسر ERTH</button>
         </div>
       </div>`;
   }).join('');
@@ -1264,21 +1256,6 @@ async function addCustomAgent(){
   $('#caId').value = ''; $('#caLabel').value = ''; $('#caModel').value = ''; $('#caRole').value = '';
   loadConnections();
   pollRoster();
-}
-
-async function pairAgent(agentId, label){
-  const r = await fetch('/api/pair', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({agent_id:agentId, label})});
-  const d = await r.json();
-  if(!d.ok){ alert(d.error || 'خطأ'); return; }
-  $('#pairTitle').textContent = `ربط ${label} عبر جسر Pachat`;
-  $('#pairText').value = `كود الربط: ${d.code}\nعنوان الجسر: ${d.base_url}\n\n--- رسالة الإعداد (عربي) ---\n${d.message_ar}\n\n--- English Setup ---\n${d.message_en}`;
-  $('#pairModal').classList.add('open');
-}
-function copyPair(){
-  $('#pairText').select();
-  navigator.clipboard?.writeText($('#pairText').value);
-  document.execCommand('copy');
-  alert('تم نسخ رسالة الإعداد ✓');
 }
 
 async function refreshAppStatus(){
@@ -1531,7 +1508,8 @@ $('#chatForm').addEventListener('submit', async e => {
   const text = $('#chatInput').value.trim();
   if(!text) return;
   $('#chatInput').value = '';
-  await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, template: $('#templateSel').value})});
+  const response = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, template: $('#templateSel').value})});
+  if (!response.ok) alert((await response.json()).error);
   pollState();
 });
 $('#templateSel').addEventListener('change', e => {

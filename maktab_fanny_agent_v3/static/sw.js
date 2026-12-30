@@ -1,5 +1,5 @@
 /* Service Worker — ERTH Studio PWA (v7) */
-const CACHE = 'erth-studio-v7';
+const CACHE = 'erth-studio-link-v1';
 const SHELL = [
   '/',
   '/manifest.webmanifest',

@@ -108,10 +108,10 @@ def test_bridge_pairing_heartbeat_inbox_and_reply():
         code = pr.json()["code"]
         assert pr.json()["status"] == "waiting"
 
-        # 2) Heartbeat turns status into connected
+        # 2) Heartbeat alone does not complete pairing
         hb = client.post(f"/bridge/{code}/heartbeat")
         assert hb.status_code == 200
-        assert hb.json()["status"] == "connected"
+        assert hb.json()["status"] == "waiting"
 
         # 3) Mention @muse in default chat thread
         threads = client.get("/api/v1/chat/threads").json()["threads"]
@@ -126,6 +126,7 @@ def test_bridge_pairing_heartbeat_inbox_and_reply():
         # 4) Muse polls inbox
         inbox = client.get(f"/bridge/{code}/inbox")
         assert inbox.status_code == 200
+        assert client.get(f"/bridge/{code}/status").json()["status"] == "connected"
         msgs = inbox.json()["messages"]
         assert len(msgs) >= 1
         assert "@muse" in msgs[-1]["text"]

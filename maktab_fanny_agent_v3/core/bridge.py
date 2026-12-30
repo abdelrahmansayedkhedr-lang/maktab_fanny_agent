@@ -2,11 +2,11 @@
 """جسر الربط المحلي (ERTH Bridge):
 الوكيل السحابي أو الخارجي (Muse / Instinct / Manus / Manus Cue / Grok Bot / Qwen / Aily…)
 ينضم بكود ربط يُولَّد محليًا بصيغة XXXX-XXXX، ويتواصل عبر HTTP:
-  POST /bridge/{code}/heartbeat   -> حالة «متصل» (نبضة حقيقية فقط)
+  POST /bridge/{code}/heartbeat   -> تحديث وقت النبضة فقط
   POST /bridge/{code}/message     -> ينشر رسالة في الشات باسمه الحقيقي
   GET  /bridge/{code}/inbox       -> يقرأ الرسائل الموجهة له (بما فيها @mentions)
   GET  /bridge/{code}/status      -> حالة كود الربط الحالية للواجهة
-الحالة لا تتحدث إلا من أحداث حقيقية — ممنوع اختراع ردود أو إظهار «متصل» قبل نبضة فعلية.
+الحالة لا تتحدث إلا من أحداث حقيقية — ممنوع اختراع ردود أو إظهار «متصل» قبل قراءة الصندوق.
 """
 import secrets
 import string
@@ -59,7 +59,6 @@ def heartbeat(code):
         p = PAIRINGS.get(code)
         if not p or time.time() > p["expires"]:
             return None
-        p["status"] = "connected"
         p["last_seen"] = time.time()
         return dict(p)
 

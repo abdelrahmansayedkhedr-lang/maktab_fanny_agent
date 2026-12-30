@@ -74,11 +74,6 @@
       cloudTag: 'سحابة — ربط مباشر هنا',
       localTag: 'على كمبيوترك — ربط محلي',
       apiTag: 'API Key',
-      pairTitle: 'ربط سحابي حقيقي',
-      pairCopyAr: 'نسخ الرسالة (عربي)',
-      pairCopyEn: 'نسخ الرسالة (EN)',
-      pairWaiting: 'في انتظار الربط — بانتظار أول نبضة Heartbeat حقيقية من الوكيل.',
-      pairConnected: 'متصل ✓ وصلت نبضة حقيقية من الوكيل.',
       tunnelWarn: 'ملاحظة: الجسر يعمل محليًا على 127.0.0.1. إذا كان الوكيل السحابي على الإنترنت فستحتاج رابط HTTPS عام (Tunnel مثل cloudflared أو ngrok) وتضعه في تبويب «الربط والنماذج».',
       close: 'إغلاق',
       logout: 'خروج',
@@ -121,11 +116,6 @@
       cloudTag: 'Cloud — direct link here',
       localTag: 'On your computer — local link',
       apiTag: 'API Key',
-      pairTitle: 'Real Cloud Pairing',
-      pairCopyAr: 'Copy Message (AR)',
-      pairCopyEn: 'Copy Message (EN)',
-      pairWaiting: 'Waiting for a real heartbeat from the agent… Status stays waiting until received.',
-      pairConnected: 'Connected ✓ Real heartbeat received from the agent.',
       tunnelWarn: 'Note: The bridge runs locally on 127.0.0.1. If your cloud agent is remote, expose an HTTPS tunnel (e.g. cloudflared/ngrok) and set it in Connections.',
       close: 'Close',
       logout: 'Sign out',
@@ -145,7 +135,6 @@
   let CLOUD_EXPANDED = false;
   let LOCAL_EXPANDED = false;
   let PAIR_POLL_TIMER = null;
-  let ACTIVE_PAIR_MSG = { ar: '', en: '' };
   let CUSTOM_CAT = 'cloud';
 
   const t = k => (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k;
@@ -260,36 +249,28 @@
   </div>
 </div>
 
-<!-- Cloud Pairing Modal -->
-<div class="erth-modal-bg" id="erthPairModal">
-  <div class="erth-modal">
-    <h3 id="erthPairModalTitle"></h3>
-    <div id="erthPairStatusAlert" class="erth-alert warn"></div>
-    <div class="erth-code-box">
-      <span class="erth-code-val" id="erthPairCodeVal">----</span>
-      <button class="erth-btn-sm accent" id="erthPairCopyCodeBtn" type="button">نسخ الكود</button>
-    </div>
-    <div id="erthPairTunnelWarn" class="erth-alert warn" style="display:none"></div>
-    <textarea class="erth-textarea" id="erthPairMessage" readonly></textarea>
-    <div class="erth-modal-actions">
-      <button class="erth-btn-sm" id="erthPairCopyArBtn" type="button"></button>
-      <button class="erth-btn-sm" id="erthPairCopyEnBtn" type="button"></button>
-      <button class="erth-btn-sm" id="erthPairCloseBtn" type="button"></button>
-    </div>
-  </div>
-</div>
-
-<!-- Local Agent Modal -->
-<div class="erth-modal-bg" id="erthLocalModal">
-  <div class="erth-modal">
-    <h3 id="erthLocalModalTitle"></h3>
-    <div id="erthLocalModalBody" style="font-size:12.5px;line-height:1.7;color:#CBD5E1"></div>
-    <div class="erth-modal-actions">
-      <button class="erth-btn-sm accent" id="erthLocalBridgeBtn" type="button">إنشاء كود ربط عبر الجسر</button>
-      <button class="erth-btn-sm" id="erthLocalCloseBtn" type="button"></button>
-    </div>
-  </div>
-</div>
+<section id="linkScreen" class="erth-overlay" dir="rtl" aria-labelledby="linkTitle">
+  <main>
+    <div id="linkIcon"></div>
+    <h2 id="linkTitle"></h2>
+    <article>
+      <div class="linkStep"><span id="sentMark">1</span><b id="sendTitle"></b></div>
+      <textarea readonly id="linkMessage" aria-label="رسالة الإعداد"></textarea>
+      <div class="linkActions"><button id="copyMessage">نسخ الرسالة مرة أخرى</button><button id="shareMessage">مشاركة</button></div>
+      <aside id="linkHint"></aside>
+      <a id="companion" target="_blank" rel="noopener" hidden>فتح رفيق سطح المكتب</a>
+      <details id="cliInfo" hidden><summary>تفاصيل CLI والتثبيت</summary><div id="cliSteps"></div></details>
+      <hr>
+      <div class="linkStep"><span id="inboxMark">2</span><b id="keyTitle"></b></div>
+      <button id="copyKey">نسخ المفتاح</button>
+      <div id="linkState" role="status"></div>
+      <div id="linkFeedback" role="alert"></div>
+      <button id="changeAgent"></button>
+      <button id="revokeKey" hidden>إلغاء المفتاح</button>
+    </article>
+    <button id="later">الربط لاحقًا</button>
+  </main>
+</section>
 
 <!-- Custom Agent Modal -->
 <div class="erth-modal-bg" id="erthCustomModal">
@@ -369,10 +350,6 @@
     q('erthSkipBottomBtn').textContent = t('skipLater');
     q('erthLogoutBtn').textContent = t('logout');
 
-    q('erthPairCopyArBtn').textContent = t('pairCopyAr');
-    q('erthPairCopyEnBtn').textContent = t('pairCopyEn');
-    q('erthPairCloseBtn').textContent = t('close');
-    q('erthLocalCloseBtn').textContent = t('close');
     q('erthCustomTitle').textContent = t('customTitle');
     q('erthCustomNameLbl').textContent = t('customName');
     q('erthCustomCatLbl').textContent = t('customCat');
@@ -407,12 +384,12 @@
     cg.innerHTML = cloudShown.map(a => {
       const st = a.connected ? 'ok' : (a.bridge_status === 'waiting' ? 'wait' : 'off');
       const stTxt = a.connected ? t('connected') : t('waiting');
-      return `<button type="button" class="erth-tile" data-cloud-id="${a.id}" data-label="${a.label}">
+      return `<button type="button" class="erth-tile" data-cloud-id="${a.id}" data-label="${esc(a.label)}">
         <div class="erth-tile-top">
-          <div class="erth-tile-badge" style="background:${a.color || '#6366F1'}">${tileInitials(a.label)}</div>
+          <div class="erth-tile-badge" style="background:${a.color || '#6366F1'}">${esc(tileInitials(a.label))}</div>
           <span class="erth-status-pill ${st}">${stTxt}</span>
         </div>
-        <div class="erth-tile-name">${a.label}</div>
+        <div class="erth-tile-name">${esc(a.label)}</div>
         <div class="erth-tile-meta">${t('cloudTag')}</div>
       </button>`;
     }).join('') + `<button type="button" class="erth-more-btn" id="erthCloudMoreBtn">${CLOUD_EXPANDED ? t('less') : t('more')}</button>`;
@@ -420,14 +397,14 @@
     const localShown = LOCAL_EXPANDED ? allLocal : allLocal.slice(0, CATALOG.local_collapsed || 8);
     lg.innerHTML = localShown.map(a => {
       const isInst = Boolean(a.installed);
-      const st = isInst ? 'ok' : 'off';
-      const stTxt = a.category === 'local' && !a.cmd ? t('waiting') : (isInst ? t('installed') : t('notInstalled'));
+      const st = a.connected || isInst ? 'ok' : 'off';
+      const stTxt = a.connected ? t('connected') : a.category === 'local' && !a.cmd ? t('waiting') : (isInst ? t('installed') : t('notInstalled'));
       return `<button type="button" class="erth-tile" data-local-id="${a.id}">
         <div class="erth-tile-top">
-          <div class="erth-tile-badge" style="background:${a.color || '#8B5CF6'}">${tileInitials(a.label)}</div>
+          <div class="erth-tile-badge" style="background:${a.color || '#8B5CF6'}">${esc(tileInitials(a.label))}</div>
           <span class="erth-status-pill ${st}">${stTxt}</span>
         </div>
-        <div class="erth-tile-name">${a.label}</div>
+        <div class="erth-tile-name">${esc(a.label)}</div>
         <div class="erth-tile-meta">${a.cmd ? `CLI: ${a.cmd}` : t('localTag')}</div>
       </button>`;
     }).join('') + `<button type="button" class="erth-more-btn" id="erthLocalMoreBtn">${LOCAL_EXPANDED ? t('less') : t('more')}</button>`;
@@ -440,7 +417,7 @@
     });
     lg.querySelectorAll('[data-local-id]').forEach(btn => {
       const agent = allLocal.find(x => x.id === btn.dataset.localId);
-      btn.addEventListener('click', () => openLocalDetail(agent));
+      btn.addEventListener('click', () => openCloudPairing(agent.id));
     });
   }
 
@@ -455,75 +432,99 @@
     } catch (_) {}
   }
 
-  async function openCloudPairing(agentId, label) {
-    if (PAIR_POLL_TIMER) { clearInterval(PAIR_POLL_TIMER); PAIR_POLL_TIMER = null; }
-    q('erthPairModalTitle').textContent = `${t('pairTitle')} — ${label}`;
-    q('erthPairStatusAlert').className = 'erth-alert warn';
-    q('erthPairStatusAlert').textContent = t('pairWaiting');
-    q('erthPairCodeVal').textContent = '…';
-    q('erthPairMessage').value = '';
-    q('erthPairModal').classList.add('open');
-
-    try {
-      const r = await fetch('/api/pair', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ agent_id: agentId, agent: agentId, label }),
+  let linkEpoch = 0;
+  async function openCloudPairing(agentId) {
+    const epoch = ++linkEpoch;
+    clearInterval(PAIR_POLL_TIMER);
+    const current = () => epoch === linkEpoch;
+    const feedback = msg => { if (current()) q('linkFeedback').textContent = msg; };
+    const call = async action => {
+      const res = await fetch('/api/link/' + action, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({agent_id:agentId})
       });
-      const j = await r.json();
-      if (!j.ok) {
-        q('erthPairStatusAlert').className = 'erth-alert err';
-        q('erthPairStatusAlert').textContent = j.error || 'تعذّر إنشاء كود الربط';
-        return;
-      }
-      ACTIVE_PAIR_MSG = { ar: j.message_ar || '', en: j.message_en || '' };
-      q('erthPairCodeVal').textContent = j.code;
-      q('erthPairMessage').value = LANG === 'ar' ? ACTIVE_PAIR_MSG.ar : ACTIVE_PAIR_MSG.en;
-      const tw = q('erthPairTunnelWarn');
-      if (j.tunnel_needed) {
-        tw.style.display = 'block';
-        tw.textContent = t('tunnelWarn');
-      } else {
-        tw.style.display = 'none';
-      }
-      const code = j.code;
-      PAIR_POLL_TIMER = setInterval(async () => {
-        try {
-          const sr = await fetch(`/bridge/${encodeURIComponent(code)}/status`);
-          const sj = await sr.json();
-          if (sj.ok && sj.connected) {
-            q('erthPairStatusAlert').className = 'erth-alert';
-            q('erthPairStatusAlert').textContent = t('pairConnected');
-            clearInterval(PAIR_POLL_TIMER);
-            PAIR_POLL_TIMER = null;
-            refreshCatalog();
-            if (typeof window.pollRoster === 'function') window.pollRoster();
-          }
-        } catch (_) {}
-      }, 2000);
-    } catch (e) {
-      q('erthPairStatusAlert').className = 'erth-alert err';
-      q('erthPairStatusAlert').textContent = String(e);
-    }
-  }
-
-  function openLocalDetail(agent) {
-    if (!agent) return;
-    q('erthLocalModalTitle').textContent = agent.label;
-    const body = q('erthLocalModalBody');
-    if (agent.installed) {
-      body.innerHTML = `<div class="erth-alert">✓ مثبّت ومكتشف فعليًا في PATH<br>الأمر: <code>${agent.cmd}</code><br>المسار: <code>${agent.path}</code></div><p style="margin-top:10px">يمكنك استدعاؤه مباشرة من الشات عبر <code>@${agent.id}</code> أو ربطه كـ«رفيق سطح مكتب» عبر الجسر المحلي بالزر أدناه.</p>`;
-    } else if (agent.cmd) {
-      const steps = agent.install_steps_ar || `ثبّت أداة ${agent.label} على جهازك وأضف مسارها إلى PATH.`;
-      body.innerHTML = `<div class="erth-alert warn">⚠ غير مثبت على هذا الجهاز (الأمر <code>${agent.cmd}</code> غير موجود في PATH).</div><p style="margin-top:10px"><b>خطوات التثبيت والتفعيل:</b><br>${steps}</p><p style="margin-top:6px">أو اضغط الزر أدناه لإنشاء كود ربط عبر <b>تطبيق ERTH لسطح المكتب</b> على نفس الجهاز.</p>`;
-    } else {
-      body.innerHTML = `<div class="erth-alert">${t('localTag')}</div><p style="margin-top:10px">وكيل محلي مخصص. يمكنك إنشاء كود ربط له عبر جسر ERTH أو ضبط Webhook / مزود نموذج من تبويب «الربط والنماذج».</p>`;
-    }
-    q('erthLocalBridgeBtn').onclick = () => {
-      q('erthLocalModal').classList.remove('open');
-      openCloudPairing(agent.id, agent.label);
+      const data = await res.json();
+      if (!res.ok) throw Error(data.error);
+      return data;
     };
-    q('erthLocalModal').classList.add('open');
+    let data;
+    try { data = await call('prepare'); }
+    catch (e) { if(current()) alert(e.message); return; }
+    if (!current()) return;
+    const label = data.label;
+    const mark = (id, done, number) => {
+      q(id).classList.toggle('done', done);
+      q(id).textContent = done ? '✓' : number;
+    };
+    const display = d => {
+      if (!current()) return;
+      mark('inboxMark', !!d.connected, 2);
+      q('linkState').textContent = d.connected
+        ? ['متصل', d.intro, d.every && 'كل ' + d.every + ' دقائق'].filter(Boolean).join(' · ')
+        : 'في انتظار الربط';
+      q('revokeKey').hidden = !d.bridge_status;
+      q('copyKey').hidden = !!d.connected;
+    };
+    q('linkIcon').textContent = tileInitials(label);
+    q('linkIcon').style.backgroundColor = data.color;
+    q('linkTitle').textContent = 'ربط ' + label + ' في خطوتين';
+    q('sendTitle').textContent = 'إرسال هذه الرسالة إلى ' + label;
+    q('linkMessage').value = data.message;
+    q('linkMessage').scrollTop = 0;
+    q('keyTitle').textContent = 'فتح الرابط الذي يرسله ' + label + ' ولصق المفتاح في خانة Password (كلمة المرور)';
+    q('changeAgent').textContent = 'لست ' + label + '؟ تغيير';
+    q('linkHint').textContent = data.local
+      ? (data.installed ? 'CLI متاح على الجهاز · ' + data.cmd : 'استخدم رفيق سطح المكتب على نفس الجهاز · لا يوجد CLI مكتشف')
+      : 'الوكيل السحابي لا يصل إلى 127.0.0.1. اضبط نفق HTTPS في الربط والنماذج.';
+    q('companion').hidden = !data.local;
+    q('companion').href = data.base + '/static/companion.html?agent=' + encodeURIComponent(agentId);
+    const cli = CATALOG.local.find(item => item.id === agentId);
+    q('cliInfo').hidden = !cli;
+    q('cliSteps').textContent = cli?.path || cli?.install_steps_ar || '';
+    mark('sentMark', false, 1);
+    feedback('');
+    display(data);
+    q('linkScreen').classList.add('open');
+    function leave() {
+      ++linkEpoch;
+      clearInterval(PAIR_POLL_TIMER);
+      q('linkScreen').classList.remove('open');
+      window.pollRoster?.();
+    }
+    q('changeAgent').onclick = () => { leave(); openFirstAgent(); };
+    q('later').onclick = () => { leave(); q('erthSkipBottomBtn').click(); };
+    async function send(share) {
+      try {
+        if (share) await navigator.share({text:data.message});
+        else await navigator.clipboard.writeText(data.message);
+        if (current()) mark('sentMark', true, 1);
+        feedback('');
+      } catch (_) { feedback(share ? 'لم تتم المشاركة. جرّب النسخ.' : 'تعذر النسخ. استخدم HTTPS أو localhost واسمح بالحافظة.'); }
+    }
+    q('copyMessage').onclick = () => send(false);
+    q('shareMessage').onclick = () => send(true);
+    q('copyKey').onclick = async () => {
+      if (!navigator.clipboard) return feedback('استخدم HTTPS أو localhost للنسخ الآمن.');
+      if (!q('revokeKey').hidden && !confirm('إنشاء مفتاح جديد يلغي المفتاح السابق. متابعة؟')) return;
+      q('copyKey').disabled = true;
+      try {
+        const {key} = await call('issue');
+        if (!current()) return;
+        q('revokeKey').hidden = false;
+        await navigator.clipboard.writeText(key);
+        feedback('تم النسخ. استخدم خزنة الوكيل فقط.');
+      } catch (_) { feedback('تعذر النسخ. تحقق من صلاحية الحافظة وأعد المحاولة.'); }
+      finally { q('copyKey').disabled = false; }
+    };
+    q('revokeKey').onclick = async () => {
+      if (!confirm('إلغاء مفتاح هذا الوكيل؟')) return;
+      try { await call('revoke'); display({}); feedback('تم إلغاء المفتاح'); }
+      catch (e) { feedback(e.message); }
+    };
+    PAIR_POLL_TIMER = setInterval(async () => {
+      try { display(await call('prepare')); }
+      catch (_) { display({}); feedback('تعذّر التحقق من الجسر'); }
+    }, 1500);
   }
 
   function openCustomModal(cat) {
@@ -538,7 +539,7 @@
     const isTerms = kind === 'terms';
     q('erthLegalTitle').textContent = isTerms ? t('terms') : t('privacy');
     q('erthLegalBody').innerHTML = isTerms
-      ? `<p><b>ERTH</b> هو تطبيق مكتب فني محلي يعمل بالكامل على جهازك.</p><ul style="padding-inline-start:18px;margin:8px 0"><li>الوكلاء السحابيون يتصلون عبر جسر محلي ولا يُظهر التطبيق حالة «متصل» إلا بعد نبضة حقيقية.</li><li>الوكلاء المحليون يُستدعون عبر PATH الحقيقي فقط وتُعرض أي أخطاء بوضوح.</li><li>أنت المسؤول عن مفاتيح API الخاصة بك وحفظها داخل ملف <code>.env</code> المحلي.</li></ul>`
+      ? `<p><b>ERTH</b> هو تطبيق مكتب فني محلي يعمل بالكامل على جهازك.</p><ul style="padding-inline-start:18px;margin:8px 0"><li>الوكلاء السحابيون يتصلون عبر جسر محلي ولا يُظهر التطبيق حالة «متصل» إلا بعد أول قراءة موثّقة لصندوق الوارد.</li><li>الوكلاء المحليون يُستدعون عبر PATH أو رفيق سطح المكتب وتُعرض أي أخطاء بوضوح.</li><li>أنت المسؤول عن مفاتيح API الخاصة بك وحفظها داخل ملف <code>.env</code> المحلي.</li></ul>`
       : `<p><b>سياسة الخصوصية لتطبيق ERTH المحلي:</b></p><ul style="padding-inline-start:18px;margin:8px 0"><li>جميع ملفات اللوحات والتقارير والـ sessions تُخزّن محليًا على جهازك فقط.</li><li>مفاتيح API لا تُرسل لأي جهة غير المزوّد الذي اخترته، ولا تُطبع كاملة في الشات أو السجلات.</li><li>لا توجد أي إعلانات أو تتبع خارجي في هذا التطبيق.</li></ul>`;
     q('erthLegalModal').classList.add('open');
   }
@@ -657,20 +658,6 @@
       }
     });
 
-    q('erthPairCopyCodeBtn').addEventListener('click', () => navigator.clipboard?.writeText(q('erthPairCodeVal').textContent.trim()));
-    q('erthPairCopyArBtn').addEventListener('click', () => {
-      q('erthPairMessage').value = ACTIVE_PAIR_MSG.ar;
-      navigator.clipboard?.writeText(ACTIVE_PAIR_MSG.ar);
-    });
-    q('erthPairCopyEnBtn').addEventListener('click', () => {
-      q('erthPairMessage').value = ACTIVE_PAIR_MSG.en;
-      navigator.clipboard?.writeText(ACTIVE_PAIR_MSG.en);
-    });
-    q('erthPairCloseBtn').addEventListener('click', () => {
-      q('erthPairModal').classList.remove('open');
-      if (PAIR_POLL_TIMER) { clearInterval(PAIR_POLL_TIMER); PAIR_POLL_TIMER = null; }
-    });
-    q('erthLocalCloseBtn').addEventListener('click', () => q('erthLocalModal').classList.remove('open'));
 
     const skip = () => {
       localStorage.setItem('erth_onboarding_done', '1');
@@ -714,7 +701,7 @@
   // Expose API so top header button or tests can open any screen directly
   window.ERTH = {
     openAuth,
-    openFirstAgent,
+    openFirstAgent, openCloudPairing,
     openCustomModal,
     refreshCatalog,
     expandCloud: (v = true) => { CLOUD_EXPANDED = v; renderCatalog(); },
