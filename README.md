@@ -1,6 +1,6 @@
 # ERTH | المكتب الفني الهندسي
 
-[تحميل أحدث نسخة Windows](https://github.com/abdelrahmansayedkhedr-lang/maktab_fanny_agent/releases/latest/download/ERTH-Windows.zip) · [الإصدارات](https://github.com/abdelrahmansayedkhedr-lang/maktab_fanny_agent/releases) · [دليل المشروع](maktab_fanny_agent_v3/README.md)
+[تحميل أحدث نسخة Windows](https://github.com/abdelrahmansayedkhedr-lang/maktab_fanny_agent/raw/refs/heads/main/downloads/ERTH-Windows.zip) · [الإصدارات](https://github.com/abdelrahmansayedkhedr-lang/maktab_fanny_agent/releases) · [دليل المشروع](maktab_fanny_agent_v3/README.md)
 
 ## التشغيل على الكمبيوتر
 
