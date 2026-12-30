@@ -326,24 +326,96 @@ def _recent_cad_files():
 
 
 # ---------------- HTTP ----------------
+LAN_TOKEN = None  # يُفعَّل فقط مع وضع --lan لحماية الوصول عبر الواي فاي
+
+
+def _get_lan_ip():
+    import socket
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
+def _is_localhost(ip):
+    return ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass  # كتم سجل الكونسول المزعج
 
-    def _send(self, code, body, ctype="application/json; charset=utf-8"):
+    def _send(self, code, body, ctype="application/json; charset=utf-8", extra_headers=None):
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
 
     def _json(self, obj, code=200):
         self._send(code, json.dumps(obj, ensure_ascii=False))
 
+    def _extract_token(self):
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        if qs.get("token"):
+            return qs["token"][0]
+        hdr = self.headers.get("X-Access-Token")
+        if hdr:
+            return hdr.strip()
+        cookie = self.headers.get("Cookie") or ""
+        for part in cookie.split(";"):
+            part = part.strip()
+            if part.startswith("mf_token="):
+                return part.split("=", 1)[1].strip()
+        return ""
+
+    def _check_lan_auth(self, path):
+        """localhost مسموح دائمًا بدون رمز. أي عنوان LAN يحتاج رمز وصول صحيح مع --lan."""
+        if not LAN_TOKEN:
+            return True, False
+        client_ip = self.client_address[0] if self.client_address else ""
+        if _is_localhost(client_ip):
+            return True, False
+        # ملفات PWA العامة مسموحة لتثبيت الأيقونة
+        if path in ("/manifest.webmanifest", "/sw.js") or path.startswith("/static/icon-") or path.startswith("/fonts/"):
+            return True, False
+        tok = self._extract_token()
+        if tok and tok == LAN_TOKEN:
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            return True, bool(qs.get("token"))
+        if path in ("/", "/index.html"):
+            html = (
+                '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
+                '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                '<title>رمز الدخول — مكتب فني</title>'
+                '<style>body{font-family:sans-serif;background:#0F172A;color:#F8FAFC;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}'
+                '.card{background:#1E293B;padding:24px;border-radius:16px;max-width:360px;width:100%;text-align:center}'
+                'input{width:100%;padding:12px;border-radius:10px;border:1px solid #475569;background:#0F172A;color:#fff;font-size:16px;text-align:center;box-sizing:border-box;margin:12px 0}'
+                'button{width:100%;padding:12px;border:0;border-radius:10px;background:#0E7C66;color:#fff;font-size:16px;font-weight:700;cursor:pointer}</style></head>'
+                '<body><div class="card"><h2>🔒 رمز دخول الشبكة المحلية</h2>'
+                '<p style="font-size:13px;color:#94A3B8">أدخل رمز الوصول الظاهر في نافذة الكمبيوتر (run.bat) أو افتح الرابط الكامل الذي يحتوي على token.</p>'
+                '<form method="GET" action="/"><input name="token" placeholder="أدخل الرمز" required autofocus>'
+                '<button type="submit">دخول</button></form></div></body></html>'
+            )
+            self._send(401, html, "text/html; charset=utf-8")
+        else:
+            self._json({"ok": False, "error": "Unauthorized — رمز الوصول (LAN token) مطلوب"}, 401)
+        return False, False
+
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
+        ok_auth, set_cookie = self._check_lan_auth(path)
+        if not ok_auth:
+            return
         # --- جسر الربط (Pachat model): صندوق الوارد للوكيل الخارجي ---
         m = re.match(r"^/bridge/([^/]+)/inbox$", path)
         if m:
@@ -356,11 +428,28 @@ class Handler(BaseHTTPRequestHandler):
             p = get_pairing(code)
             self._json({"ok": True, "messages": msgs, "agent": p["agent_id"] if p else ""})
             return
+        if path == "/manifest.webmanifest":
+            p = os.path.join(STATIC_DIR, "manifest.webmanifest")
+            if os.path.exists(p):
+                with open(p, "rb") as f:
+                    self._send(200, f.read(), "application/manifest+json; charset=utf-8")
+            else:
+                self._send(404, "not found")
+            return
+        if path == "/sw.js":
+            p = os.path.join(STATIC_DIR, "sw.js")
+            if os.path.exists(p):
+                with open(p, "rb") as f:
+                    self._send(200, f.read(), "application/javascript; charset=utf-8")
+            else:
+                self._send(404, "not found")
+            return
         if path in ("/", "/index.html"):
             p = os.path.join(STATIC_DIR, "index.html")
             if os.path.exists(p):
                 with open(p, encoding="utf-8") as f:
-                    self._send(200, f.read(), "text/html; charset=utf-8")
+                    hdrs = {"Set-Cookie": f"mf_token={LAN_TOKEN}; HttpOnly; SameSite=Lax; Path=/"} if (set_cookie and LAN_TOKEN) else None
+                    self._send(200, f.read(), "text/html; charset=utf-8", extra_headers=hdrs)
             else:
                 self._send(404, "index.html غير موجود في مجلد static")
             return
@@ -891,6 +980,13 @@ class Handler(BaseHTTPRequestHandler):
         agent = {"revit": "revit", "cad": "cad", "asd": "asd"}[
             "revit" if "revit" in path else ("cad" if "cad" in path else "asd")]
         set_status(agent, "working")
+        if not sys.platform.startswith("win") and agent in ("revit", "cad", "asd"):
+            emit(agent, "result",
+                 f"{agent.upper()} متاح فقط على ويندوز (التشغيل المباشر عبر COM/Add-in غير مدعوم على أندرويد/Termux أو لينكس). "
+                 "البديل الجاهز هنا: صدّر الموديل بصيغة DXF / IFC / BBS / pyRevit وافتحه على جهاز ويندوز لتنفيذه داخل البرنامج.",
+                 to_agent="planner")
+            set_status(agent, "idle")
+            return
         try:
             emit("planner", "result", f"بسلّم الموديل دلوقتي لـ @{agent} ({agent_label(agent)}) — ابدأ التنفيذ في البرنامج الخارجي.")
             plan = self._current_plan()
@@ -976,23 +1072,38 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="مساحة عمل وكيل المكتب الفني (ويب محلي)")
+    global LAN_TOKEN
+    import secrets
+    ap = argparse.ArgumentParser(description="مساحة عمل وكيل المكتب الفني (ويب محلي + موبايل أندرويد)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--lan", action="store_true", help="تشغيل مع حماية رمز دخول لموبايل أندرويد على نفس الواي فاي")
+    ap.add_argument("--token", default="", help="تحديد رمز وصول يدوي لوضع --lan")
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
 
     os.makedirs(OUT_DIR, exist_ok=True)
     os.makedirs(UPLOAD_DIR, exist_ok=True)
-    # رسالة ترحيب في السجل
     emit("system", "system", "مساحة عمل المكتب الفني جاهزة. ارفع لوحة DXF/DWG أو جرّب اللوحة التجريبية، ثم اكتب طلبك في الشات (جرّب: @survey احصر اللوحة).")
 
-    server = ThreadingHTTPServer((args.host, args.port), Handler)
-    url = f"http://{args.host}:{args.port}/"
-    print(f"مساحة العمل شغالة على: {url}")
+    host = "0.0.0.0" if args.lan else args.host
+    if args.lan or args.token:
+        LAN_TOKEN = args.token.strip() or secrets.token_urlsafe(9)
+
+    server = ThreadingHTTPServer((host, args.port), Handler)
+    local_url = f"http://127.0.0.1:{args.port}/"
+    print(f"مساحة العمل شغالة على الكمبيوتر: {local_url}")
+    if LAN_TOKEN:
+        lan_ip = _get_lan_ip()
+        print("==================================================")
+        print("وضع الموبايل (LAN / Wi-Fi) مفعّل مع حماية برمز دخول:")
+        print(f"  رمز الوصول (PIN/Token): {LAN_TOKEN}")
+        print(f"  افتح الرابط ده على موبايلك الأندرويد (نفس الواي فاي):")
+        print(f"  http://{lan_ip}:{args.port}/?token={LAN_TOKEN}")
+        print("==================================================")
     print("لإيقاف الخادم: Ctrl+C")
     if not args.no_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+        threading.Timer(0.6, lambda: webbrowser.open(local_url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

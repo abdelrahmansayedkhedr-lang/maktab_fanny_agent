@@ -2,7 +2,13 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E7C66">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
 <title>Maktab Fanny Studio — 12 وكيل تخصصي + Revit · موديل واحد</title>
 <style>
   @font-face{font-family:'Cairo';src:url('/fonts/Cairo-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
@@ -255,6 +261,48 @@
   .modal-bg.open{display:flex}
   .modal{background:#fff;border-radius:14px;max-width:660px;width:100%;padding:20px;box-shadow:0 20px 50px rgba(15,23,42,.25)}
   .modal textarea{width:100%;height:260px;font-family:monospace;font-size:12px;padding:10px;border:1px solid var(--border-strong);border-radius:8px;margin:10px 0}
+  #planCanvas,#main3d,#rftCanvas{touch-action:none}
+  .mobile-nav{
+    display:none;background:var(--surface);border-top:1px solid var(--border);
+    padding:4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+    justify-content:space-around;align-items:center;gap:2px;flex-shrink:0;z-index:30;
+  }
+  .mnav-btn{
+    flex:1;min-height:46px;border:0;background:transparent;color:var(--muted);
+    font-family:inherit;font-size:10px;font-weight:700;cursor:pointer;border-radius:10px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 2px;
+  }
+  .mnav-btn span.ico{font-size:16px;line-height:1}
+  .mnav-btn.active{background:var(--accent-soft);color:var(--accent)}
+
+  @media (max-width:900px){
+    header.topbar{padding:6px 10px;gap:6px;flex-wrap:wrap}
+    header.topbar .tabs{display:none}
+    .brand-title{font-size:12px}
+    .brand-sub{display:none}
+    .kpis{gap:10px;margin-inline-start:auto}
+    .kpi .val{font-size:13px}
+    .kpi .lbl{font-size:8px}
+    aside.rail{display:none}
+    body.mob-show-agents aside.rail{
+      display:flex;position:fixed;inset:52px 0 calc(56px + env(safe-area-inset-bottom,0px)) 0;
+      width:100%;flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:flex-start;
+      z-index:40;padding:12px;border:0;gap:10px;
+    }
+    body.mob-show-agents .agent-node{width:76px;min-height:56px}
+    .inset-3d{width:118px;height:74px;top:8px;left:8px}
+    .plan-wrap{margin:6px 6px 0 6px}
+    .replay-bar{margin:6px 6px 0 6px;padding:6px 8px;gap:6px}
+    .scrubber{width:96px}
+    .chat-dock{height:190px;margin:6px 6px 6px 6px}
+    .chat-tools{gap:4px}
+    .btn,select.mini,.composer-bar input,.composer-bar button{min-height:40px;font-size:11px}
+    .conn-grid{grid-template-columns:1fr}
+    .pass-grid{grid-template-columns:1fr}
+    .mobile-nav{display:flex}
+    .scroll-pad{padding:10px}
+    #tab-rft .scroll-pad > div[style*="grid-template-columns:280px 1fr"]{grid-template-columns:1fr !important}
+  }
 </style>
 </head>
 <body>
@@ -559,6 +607,16 @@
 
   </div>
 </div>
+
+<!-- Mobile Bottom Navigation Bar (<=900px) -->
+<nav class="mobile-nav" id="mobileNav" aria-label="التنقل على الموبايل">
+  <button class="mnav-btn active" data-mtab="plan" onclick="mobSwitch('plan')"><span class="ico">📐</span>المسقط</button>
+  <button class="mnav-btn" data-mtab="facade" onclick="mobSwitch('facade')"><span class="ico">🏢</span>الواجهات</button>
+  <button class="mnav-btn" data-mtab="view3d" onclick="mobSwitch('view3d')"><span class="ico">🧊</span>3D</button>
+  <button class="mnav-btn" data-mtab="rft" onclick="mobSwitch('rft')"><span class="ico">🔩</span>RFT</button>
+  <button class="mnav-btn" data-mtab="agents" onclick="mobToggleAgents()"><span class="ico">🤖</span>الوكلاء</button>
+  <button class="mnav-btn" data-mtab="connections" onclick="mobSwitch('connections')"><span class="ico">🔗</span>الربط</button>
+</nav>
 
 <!-- Pairing Modal -->
 <div class="modal-bg" id="pairModal">
@@ -1519,6 +1577,72 @@ async function pollState(){
     if(d.outputs && d.outputs.word) $('#dlWord').style.display = 'inline-block';
     if(d.outputs && d.outputs.excel) $('#dlExcel').style.display = 'inline-block';
   }catch(e){}
+}
+
+/* ================= Mobile Nav + Touch Pinch/Pan + PWA SW ================= */
+function mobSwitch(tab){
+  document.body.classList.remove('mob-show-agents');
+  $$('.mnav-btn').forEach(b => b.classList.toggle('active', b.dataset.mtab === tab));
+  switchTab(tab);
+}
+function mobToggleAgents(){
+  const on = document.body.classList.toggle('mob-show-agents');
+  $$('.mnav-btn').forEach(b => b.classList.toggle('active', on && b.dataset.mtab === 'agents'));
+}
+
+// 1-finger Pan + 2-finger Pinch-to-Zoom for Plan & 3D canvases
+(function attachTouchGestures(){
+  const attach = (el, onPan, onPinch) => {
+    if(!el) return;
+    let pts = new Map(), lastDist = 0, lastCenter = null;
+    el.addEventListener('pointerdown', e => {
+      el.setPointerCapture?.(e.pointerId);
+      pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if(pts.size === 2){
+        const a = [...pts.values()];
+        lastDist = Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y);
+        lastCenter = {x: (a[0].x + a[1].x)/2, y: (a[0].y + a[1].y)/2};
+      }
+    });
+    el.addEventListener('pointermove', e => {
+      if(!pts.has(e.pointerId)) return;
+      const prev = pts.get(e.pointerId);
+      pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if(pts.size === 1){
+        onPan(e.clientX - prev.x, e.clientY - prev.y);
+      } else if(pts.size === 2){
+        const a = [...pts.values()];
+        const dist = Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y);
+        const center = {x: (a[0].x + a[1].x)/2, y: (a[0].y + a[1].y)/2};
+        if(lastDist > 0) onPinch(dist / lastDist, center.x - lastCenter.x, center.y - lastCenter.y);
+        lastDist = dist; lastCenter = center;
+      }
+    });
+    const end = e => { pts.delete(e.pointerId); if(pts.size < 2) lastDist = 0; };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  };
+
+  let pZoom = 1, pX = 0, pY = 0;
+  const pc = $('#planCanvas');
+  const applyPlanTransform = () => {
+    if(!pc) return;
+    pc.style.transformOrigin = 'center center';
+    pc.style.transform = `translate(${pX}px, ${pY}px) scale(${pZoom})`;
+  };
+  attach(pc, (dx, dy) => { pX += dx; pY += dy; applyPlanTransform(); },
+    (ratio, dx, dy) => { pZoom = Math.max(0.6, Math.min(4.0, pZoom * ratio)); pX += dx; pY += dy; applyPlanTransform(); });
+  pc?.addEventListener('dblclick', () => { pZoom = 1; pX = 0; pY = 0; applyPlanTransform(); });
+
+  const c3 = $('#main3d');
+  attach(c3, (dx, dy) => { ROT.z += dx * 0.01; ROT.x += dy * 0.01; drawMain3D(); },
+    (ratio) => { ROT.zoom = Math.max(0.5, Math.min(2.8, ROT.zoom * ratio)); $('#zoom3d').value = ROT.zoom; drawMain3D(); });
+})();
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
 }
 
 window.addEventListener('resize', fitCanvases);
